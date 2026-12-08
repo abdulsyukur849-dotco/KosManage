@@ -49,3 +49,4 @@ app.*.map.json
 
 # Local notes / credentials
 Note
+backend/kosmanage_api/config/database.php
