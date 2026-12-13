@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_text_styles.dart';
@@ -6,6 +7,8 @@ import '../../../core/constants/app_assets.dart';
 import '../../../core/controllers/feature_controller.dart';
 import '../../../core/models/app_record.dart';
 import '../../../core/widgets/feature_pages.dart';
+import '../../../core/widgets/kos_form_controls.dart';
+import '../../../core/widgets/kos_toast.dart';
 import '../../dashboard/widgets/dashboard_cards.dart';
 import '../../rooms/widgets/room_widgets.dart';
 import '../controllers/tenant_management_controller.dart';
@@ -32,11 +35,21 @@ class ManajemenPenghuniPage extends StatefulWidget {
 class _ManajemenPenghuniPageState extends State<ManajemenPenghuniPage> {
   late final TenantManagementController _controller;
   late final TextEditingController _searchController;
+  String? _controllerTag;
 
   @override
   void initState() {
     super.initState();
-    _controller = TenantManagementController();
+    _controllerTag = widget.showBackButton
+        ? 'tenants-standalone-${identityHashCode(this)}'
+        : null;
+    if (Get.isRegistered<TenantManagementController>(tag: _controllerTag)) {
+      Get.delete<TenantManagementController>(tag: _controllerTag, force: true);
+    }
+    _controller = Get.put<TenantManagementController>(
+      TenantManagementController(),
+      tag: _controllerTag,
+    );
     _searchController = TextEditingController();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -47,7 +60,9 @@ class _ManajemenPenghuniPageState extends State<ManajemenPenghuniPage> {
   @override
   void dispose() {
     _searchController.dispose();
-    _controller.dispose();
+    if (Get.isRegistered<TenantManagementController>(tag: _controllerTag)) {
+      Get.delete<TenantManagementController>(tag: _controllerTag);
+    }
     super.dispose();
   }
 
@@ -55,9 +70,7 @@ class _ManajemenPenghuniPageState extends State<ManajemenPenghuniPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.backgroundCream,
-      body: ListenableBuilder(
-        listenable: _controller,
-        builder: (context, _) {
+      body: Obx(() {
           final filtered = _controller.filteredTenants;
 
           return Container(
@@ -75,7 +88,7 @@ class _ManajemenPenghuniPageState extends State<ManajemenPenghuniPage> {
                       RefreshIndicator(
                         color: AppColors.primary,
                         backgroundColor: AppColors.surface,
-                        onRefresh: _controller.refresh,
+                        onRefresh: _controller.refreshData,
                         child: SingleChildScrollView(
                           physics: const AlwaysScrollableScrollPhysics(),
                           padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
@@ -131,7 +144,7 @@ class _ManajemenPenghuniPageState extends State<ManajemenPenghuniPage> {
                               if (_controller.error != null) ...[
                                 DashboardErrorBanner(
                                   message: _controller.error!,
-                                  onRetry: _controller.refresh,
+                                  onRetry: _controller.refreshData,
                                 ),
                                 const SizedBox(height: 12),
                               ],
@@ -165,8 +178,7 @@ class _ManajemenPenghuniPageState extends State<ManajemenPenghuniPage> {
               ],
             ),
           );
-        },
-      ),
+        }),
     );
   }
 
@@ -322,34 +334,12 @@ class _ManajemenPenghuniPageState extends State<ManajemenPenghuniPage> {
         return Expanded(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOut,
+            child: KosFilterPill(
+              label: filter.label,
+              isActive: isActive,
               height: 36,
-              decoration: BoxDecoration(
-                color:
-                    isActive ? AppColors.primaryAccent : Colors.transparent,
-                borderRadius: BorderRadius.circular(AppRadius.filterPill),
-                boxShadow: isActive ? AppShadows.roomCard : const [],
-              ),
-              child: Material(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(AppRadius.filterPill),
-                child: InkWell(
-                  onTap: () => _controller.setFilter(filter),
-                  borderRadius: BorderRadius.circular(AppRadius.filterPill),
-                  child: Center(
-                    child: Text(
-                      filter.label,
-                      style: AppTextStyles.button.copyWith(
-                        color: isActive
-                            ? AppColors.surface
-                            : AppColors.textFilterInactive,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+              fontSize: 14,
+              onTap: () => _controller.setFilter(filter),
             ),
           ),
         );
@@ -597,14 +587,13 @@ class _ManajemenPenghuniPageState extends State<ManajemenPenghuniPage> {
 
   void _showDefaultNotificationInfo() {
     final count = _controller.notificationCount;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          count > 0
-              ? 'Terdapat $count notifikasi tagihan/keluhan aktif.'
-              : 'Tidak ada notifikasi baru saat ini.',
-        ),
-      ),
+    KosToast.show(
+      context,
+      title: 'Notifikasi',
+      message: count > 0
+          ? 'Terdapat $count notifikasi tagihan/keluhan aktif.'
+          : 'Tidak ada notifikasi baru saat ini.',
+      type: KosToastType.info,
     );
   }
 }

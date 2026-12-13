@@ -1,6 +1,6 @@
 // lib/app/routes/app_pages.dart
 
-import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 import '../../core/constants/api_constants.dart';
 import '../../features/auth/pages/login_page.dart';
@@ -13,25 +13,43 @@ import '../../features/tenants/pages/manajemen_penghuni_page.dart';
 import 'app_routes.dart';
 
 abstract final class AppPages {
-  static final Map<String, WidgetBuilder> routes = {
-    AppRoutes.initial: (context) {
-      if (ApiConstants.configured) {
-        return const DashboardPage();
-      }
-      return const LoginPage();
-    },
-    AppRoutes.login: (context) => const LoginPage(),
-    AppRoutes.register: (context) => const RegisterPage(),
-    AppRoutes.dashboard: (context) => const DashboardPage(),
-    AppRoutes.rooms: (context) => const ManajemenKamarPage(
-          showBackButton: true,
-        ),
-    AppRoutes.roomDetail: (context) => const DetailKamarPage(),
-    AppRoutes.tenants: (context) => const ManajemenPenghuniPage(
-          showBackButton: true,
-        ),
-    AppRoutes.finance: (context) => const KeuanganPage(
-          showBackButton: true,
-        ),
-  };
+  static final List<GetPage<dynamic>> pages = [
+    GetPage(
+      name: AppRoutes.initial,
+      page: () {
+        if (ApiConstants.configured) {
+          return const DashboardPage();
+        }
+        return const LoginPage();
+      },
+    ),
+    GetPage(
+      name: AppRoutes.login,
+      page: () => const LoginPage(),
+    ),
+    GetPage(
+      name: AppRoutes.register,
+      page: () => const RegisterPage(),
+    ),
+    GetPage(
+      name: AppRoutes.dashboard,
+      page: () => const DashboardPage(),
+    ),
+    GetPage(
+      name: AppRoutes.rooms,
+      page: () => const ManajemenKamarPage(showBackButton: true),
+    ),
+    GetPage(
+      name: AppRoutes.roomDetail,
+      page: () => const DetailKamarPage(),
+    ),
+    GetPage(
+      name: AppRoutes.tenants,
+      page: () => const ManajemenPenghuniPage(showBackButton: true),
+    ),
+    GetPage(
+      name: AppRoutes.finance,
+      page: () => const KeuanganPage(showBackButton: true),
+    ),
+  ];
 }

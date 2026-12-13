@@ -1,10 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'app_colors.dart';
 import 'app_text_styles.dart';
 
 /// Konfigurasi ThemeData terpusat KosManage sesuai token desain Figma.
 abstract final class AppTheme {
+  /// Gaya status bar global dengan latar transparan dan ikon berwarna putih
+  /// agar kontras di atas header hijau tua di seluruh halaman.
+  static const SystemUiOverlayStyle lightStatusBarStyle = SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.light,
+    statusBarBrightness: Brightness.dark,
+  );
+
   static ThemeData get lightTheme {
     final colorScheme = ColorScheme.fromSeed(
       seedColor: AppColors.primary,
@@ -42,6 +51,7 @@ abstract final class AppTheme {
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.primary,
         foregroundColor: AppColors.surface,
+        systemOverlayStyle: lightStatusBarStyle,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,

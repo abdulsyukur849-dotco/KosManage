@@ -250,7 +250,7 @@ class MonthlyBalanceCard extends StatelessWidget {
                                 ),
                                 const SizedBox(width: 4),
                                 const Icon(
-                                  Icons.north_east_rounded,
+                                  Icons.south_west_rounded,
                                   size: 14,
                                   color: AppColors.secondary,
                                 ),
@@ -289,7 +289,7 @@ class MonthlyBalanceCard extends StatelessWidget {
                                 ),
                                 const SizedBox(width: 4),
                                 const Icon(
-                                  Icons.south_east_rounded,
+                                  Icons.north_east_rounded,
                                   size: 14,
                                   color: AppColors.expenseText,
                                 ),

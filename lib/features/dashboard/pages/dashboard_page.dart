@@ -1,6 +1,7 @@
 // lib/features/dashboard/pages/dashboard_page.dart
 
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_text_styles.dart';
@@ -10,6 +11,7 @@ import '../../../core/models/app_record.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/feature_pages.dart';
 import '../../../core/widgets/kos_bottom_nav_bar.dart';
+import '../../../core/widgets/kos_toast.dart';
 import '../../more/pages/more_page.dart';
 import '../../payments/models/payment_model.dart';
 import '../../payments/pages/keuangan_page.dart';
@@ -33,14 +35,17 @@ class DashboardPage extends StatefulWidget {
 }
 
 class _DashboardPageState extends State<DashboardPage> {
-  late int _currentIndex;
   late final DashboardController _controller;
 
   @override
   void initState() {
     super.initState();
-    _currentIndex = widget.initialIndex;
-    _controller = DashboardController();
+    if (Get.isRegistered<DashboardController>()) {
+      Get.delete<DashboardController>(force: true);
+    }
+    _controller = Get.put<DashboardController>(
+      DashboardController(initialIndex: widget.initialIndex),
+    );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _controller.loadInitial();
@@ -49,56 +54,56 @@ class _DashboardPageState extends State<DashboardPage> {
 
   @override
   void dispose() {
-    _controller.dispose();
+    if (Get.isRegistered<DashboardController>()) {
+      Get.delete<DashboardController>();
+    }
     super.dispose();
   }
 
-  void _switchTab(int index) {
-    if (_currentIndex == index) return;
-    setState(() => _currentIndex = index);
-  }
+  void _switchTab(int index) => _controller.switchTab(index);
 
   void _openRoomsTab() => _switchTab(1);
 
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      _buildOverviewTab(),
-      ManajemenKamarPage(
-        onNotificationTap: () => _showNotificationsSheet(_controller.summary),
-        onProfileTap: () => _switchTab(4),
-      ),
-      ManajemenPenghuniPage(
-        onNotificationTap: () => _showNotificationsSheet(_controller.summary),
-        onProfileTap: () => _switchTab(4),
-      ),
-      KeuanganPage(
-        onNotificationTap: () => _showNotificationsSheet(_controller.summary),
-        onProfileTap: () => _switchTab(4),
-      ),
-      MorePage(
-        notificationCount: _controller.notificationCount,
-        onNotificationTap: () => _showNotificationsSheet(_controller.summary),
-      ),
-    ];
+    return Obx(() {
+      final currentIndex = _controller.currentIndex;
+      final pages = [
+        _buildOverviewTab(),
+        ManajemenKamarPage(
+          onNotificationTap: () => _showNotificationsSheet(_controller.summary),
+          onProfileTap: () => _switchTab(4),
+        ),
+        ManajemenPenghuniPage(
+          onNotificationTap: () => _showNotificationsSheet(_controller.summary),
+          onProfileTap: () => _switchTab(4),
+        ),
+        KeuanganPage(
+          onNotificationTap: () => _showNotificationsSheet(_controller.summary),
+          onProfileTap: () => _switchTab(4),
+        ),
+        MorePage(
+          notificationCount: _controller.notificationCount,
+          onNotificationTap: () => _showNotificationsSheet(_controller.summary),
+        ),
+      ];
 
-    return Scaffold(
-      backgroundColor: AppColors.backgroundCream,
-      body: IndexedStack(
-        index: _currentIndex,
-        children: pages,
-      ),
-      bottomNavigationBar: KosBottomNavBar(
-        currentIndex: _currentIndex,
-        onTap: _switchTab,
-      ),
-    );
+      return Scaffold(
+        backgroundColor: AppColors.backgroundCream,
+        body: IndexedStack(
+          index: currentIndex,
+          children: pages,
+        ),
+        bottomNavigationBar: KosBottomNavBar(
+          currentIndex: currentIndex,
+          onTap: _switchTab,
+        ),
+      );
+    });
   }
 
   Widget _buildOverviewTab() {
-    return ListenableBuilder(
-      listenable: _controller,
-      builder: (context, _) {
+    return Obx(() {
         final summary = _controller.summary;
 
         return Container(
@@ -114,7 +119,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 child: RefreshIndicator(
                   color: AppColors.primary,
                   backgroundColor: AppColors.surface,
-                  onRefresh: _controller.refresh,
+                  onRefresh: _controller.refreshData,
                   child: SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
@@ -138,7 +143,7 @@ class _DashboardPageState extends State<DashboardPage> {
                           if (_controller.error != null) ...[
                             DashboardErrorBanner(
                               message: _controller.error!,
-                              onRetry: _controller.refresh,
+                              onRetry: _controller.refreshData,
                             ),
                             const SizedBox(height: 14),
                           ],
@@ -198,8 +203,7 @@ class _DashboardPageState extends State<DashboardPage> {
             ],
           ),
         );
-      },
-    );
+      });
   }
 
   Widget _buildBackgroundMotifs() {
@@ -287,13 +291,12 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   void _handleRemindTenant(PaymentModel payment) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Pengingat tagihan untuk ${payment.fullName} '
+    KosToast.show(
+      context,
+      title: 'Pengingat Tagihan',
+      message: 'Pengingat tagihan untuk ${payment.fullName} '
           '(Kamar ${payment.roomNumber} · ${rupiahCompact(payment.amount)}) siap dikirim.',
-        ),
-      ),
+      type: KosToastType.info,
     );
   }
 

@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:get/get.dart';
 
 import '../../../core/controllers/app_controller.dart';
 import '../../../core/models/app_record.dart';
@@ -15,27 +15,43 @@ enum TenantFilter {
   const TenantFilter(this.label);
 }
 
-/// Controller untuk halaman `Manajemen Penghuni` yang terhubung real-time
-/// ke `api/tenants.php` melalui [AppController].
-class TenantManagementController extends ChangeNotifier {
+/// Controller berbasis GetX untuk halaman `Manajemen Penghuni` yang terhubung
+/// real-time ke `api/tenants.php` melalui [AppController].
+class TenantManagementController extends GetxController {
   final AppController _store;
 
-  TenantFilter _filter = TenantFilter.semua;
-  String _searchQuery = '';
-  bool _hasLoadedOnce = false;
+  final Rx<TenantFilter> filterRx = TenantFilter.semua.obs;
+  final RxString searchQueryRx = ''.obs;
+  final RxBool hasLoadedOnceRx = false.obs;
+
+  Worker? _loadingWorker;
 
   TenantManagementController({AppController? store})
-      : _store = store ?? AppController.instance {
-    _store.addListener(_onStoreChanged);
+      : _store = store ?? AppController.instance;
+
+  @override
+  void onInit() {
+    super.onInit();
+    _loadingWorker = ever<bool>(_store.isLoading, (loading) {
+      if (!loading) {
+        hasLoadedOnceRx.value = true;
+      }
+    });
   }
 
-  TenantFilter get filter => _filter;
-  String get searchQuery => _searchQuery;
+  @override
+  void onClose() {
+    _loadingWorker?.dispose();
+    super.onClose();
+  }
+
+  TenantFilter get filter => filterRx.value;
+  String get searchQuery => searchQueryRx.value;
   bool get isLoading => _store.loading;
   String? get error => _store.error;
 
   bool get showSkeleton =>
-      _store.loading && !_hasLoadedOnce && tenants.isEmpty;
+      _store.loading && !hasLoadedOnceRx.value && tenants.isEmpty;
 
   List<TenantModel> get tenants => _store
       .items(RecordKind.tenant)
@@ -65,10 +81,11 @@ class TenantManagementController extends ChangeNotifier {
   }
 
   List<TenantModel> get filteredTenants {
-    final query = _searchQuery.trim().toLowerCase();
+    final query = searchQueryRx.value.trim().toLowerCase();
+    final activeFilter = filterRx.value;
 
     return tenants.where((tenant) {
-      final matchesFilter = switch (_filter) {
+      final matchesFilter = switch (activeFilter) {
         TenantFilter.semua => true,
         TenantFilter.aktif => tenant.status == TenantStatus.aktif,
         TenantFilter.keluar => tenant.status == TenantStatus.keluar,
@@ -84,29 +101,26 @@ class TenantManagementController extends ChangeNotifier {
   }
 
   void setFilter(TenantFilter nextFilter) {
-    if (_filter == nextFilter) return;
-    _filter = nextFilter;
-    notifyListeners();
+    if (filterRx.value == nextFilter) return;
+    filterRx.value = nextFilter;
   }
 
   void setSearchQuery(String query) {
-    if (_searchQuery == query) return;
-    _searchQuery = query;
-    notifyListeners();
+    if (searchQueryRx.value == query) return;
+    searchQueryRx.value = query;
   }
 
   Future<void> loadIfEmpty() async {
     if (tenants.isNotEmpty) {
-      _hasLoadedOnce = true;
+      hasLoadedOnceRx.value = true;
       return;
     }
-    await refresh();
+    await refreshData();
   }
 
-  Future<void> refresh() async {
+  Future<void> refreshData() async {
     await _store.load();
-    _hasLoadedOnce = true;
-    notifyListeners();
+    hasLoadedOnceRx.value = true;
   }
 
   Map<String, dynamic> _toMap(AppRecord record) {
@@ -114,18 +128,5 @@ class TenantManagementController extends ChangeNotifier {
       'id': record.id,
       ...record.data,
     };
-  }
-
-  void _onStoreChanged() {
-    if (!_store.loading) {
-      _hasLoadedOnce = true;
-    }
-    notifyListeners();
-  }
-
-  @override
-  void dispose() {
-    _store.removeListener(_onStoreChanged);
-    super.dispose();
   }
 }

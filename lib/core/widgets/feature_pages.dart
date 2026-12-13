@@ -1,33 +1,37 @@
 // lib/core/widgets/feature_pages.dart
 
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_text_styles.dart';
+import '../../features/payments/widgets/bulk_payment_sheet.dart';
 import '../constants/feature_schema.dart';
 import '../controllers/app_controller.dart';
 import '../controllers/feature_controller.dart';
 import '../models/app_record.dart';
 import '../utils/formatters.dart';
 import '../utils/validators.dart';
+import '../utils/whatsapp_helper.dart';
 import 'custom_button.dart';
 import 'kos_card.dart';
 import 'kos_form_controls.dart';
 import 'kos_scaffold.dart';
+import 'kos_toast.dart';
 import 'loading_widget.dart';
 import 'status_badge.dart';
 
 void showMessage(
   BuildContext context,
-  Object message,
-) {
-  final text = message
-      .toString()
-      .replaceFirst('Exception: ', '')
-      .replaceFirst('FormatException: ', '');
-
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text(text)),
+  Object message, {
+  KosToastType? type,
+  String? title,
+}) {
+  KosToast.showAuto(
+    context,
+    message,
+    type: type,
+    title: title,
   );
 }
 
@@ -201,10 +205,8 @@ class _FeatureListPageState extends State<FeatureListPage> {
     final schema = FeatureSchema.of(controller.kind);
     final store = controller.store;
 
-    return AnimatedBuilder(
-      animation: store,
-      builder: (context, _) {
-        final records = controller.items.where((item) {
+    return Obx(() {
+      final records = controller.items.where((item) {
           final text = [
             recordTitle(controller.kind, item),
             recordSubtitle(controller.kind, item),
@@ -214,8 +216,12 @@ class _FeatureListPageState extends State<FeatureListPage> {
             _search.toLowerCase(),
           );
 
+          final filterValue = controller.kind == RecordKind.expense
+              ? item.text('category')
+              : store.status(controller.kind, item);
+
           final matchesFilter = _filter == 'Semua' ||
-              store.status(controller.kind, item) == _filter;
+              filterValue.toLowerCase() == _filter.toLowerCase();
 
           return matchesSearch && matchesFilter;
         }).toList();
@@ -225,6 +231,11 @@ class _FeatureListPageState extends State<FeatureListPage> {
           subtitle: schema.subtitle,
           navigationIndex: schema.navigationIndex,
           onRefresh: store.load,
+          actions: controller.kind == RecordKind.payment
+              ? [
+                  _buildBulkActionButton(store.loading),
+                ]
+              : null,
           floatingActionButton: _buildPillFab(schema, store.loading),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -287,44 +298,10 @@ class _FeatureListPageState extends State<FeatureListPage> {
                       final isActive = _filter == value;
                       return Padding(
                         padding: const EdgeInsets.only(right: 8),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          decoration: BoxDecoration(
-                            color: isActive
-                                ? AppColors.primaryAccent
-                                : AppColors.chipSurface,
-                            borderRadius: BorderRadius.circular(
-                              AppRadius.filterPill,
-                            ),
-                            boxShadow: isActive ? AppShadows.roomCard : const [],
-                          ),
-                          child: Material(
-                            color: Colors.transparent,
-                            borderRadius: BorderRadius.circular(
-                              AppRadius.filterPill,
-                            ),
-                            child: InkWell(
-                              onTap: () => setState(() => _filter = value),
-                              borderRadius: BorderRadius.circular(
-                                AppRadius.filterPill,
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 8,
-                                ),
-                                child: Text(
-                                  value,
-                                  style: AppTextStyles.button.copyWith(
-                                    fontSize: 13,
-                                    color: isActive
-                                        ? AppColors.surface
-                                        : AppColors.textFilterInactive,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
+                        child: KosFilterPill(
+                          label: value,
+                          isActive: isActive,
+                          onTap: () => setState(() => _filter = value),
                         ),
                       );
                     }).toList(),
@@ -375,48 +352,111 @@ class _FeatureListPageState extends State<FeatureListPage> {
               if (store.loading && records.isEmpty)
                 const LoadingWidget(message: 'Memuat data...')
               else if (records.isEmpty)
-                KosCard(
-                  color: AppColors.surfaceWarm,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 28,
-                  ),
-                  child: Column(
-                    children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: const BoxDecoration(
-                          color: AppColors.iconSurface,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          _iconFor(controller.kind),
-                          color: AppColors.primary,
-                          size: 24,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      const Text(
-                        'Tidak ada data yang sesuai',
-                        style: AppTextStyles.cardTitle,
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Ketuk tombol "+ Tambah ${schema.singular}" untuk menambahkan data baru.',
-                        style: AppTextStyles.caption,
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                  ),
+                _buildEmptyState(
+                  schema: schema,
+                  hasActiveFilter:
+                      _search.trim().isNotEmpty || _filter != 'Semua',
+                  hasSourceData: controller.items.isNotEmpty,
                 )
               else
                 ...records.map(_recordCard),
             ],
           ),
         );
-      },
+      });
+  }
+
+  Widget _buildEmptyState({
+    required FeatureSchema schema,
+    required bool hasActiveFilter,
+    required bool hasSourceData,
+  }) {
+    final isFilteredEmpty = hasActiveFilter || hasSourceData;
+    final emptyTitle = isFilteredEmpty
+        ? 'Tidak ada data yang sesuai'
+        : 'Belum ada ${schema.singular.toLowerCase()}';
+    final filterTarget = controller.kind == RecordKind.expense
+        ? 'filter kategori'
+        : 'filter status';
+    final emptySubtitle = isFilteredEmpty
+        ? (schema.filters.isNotEmpty
+            ? 'Coba ubah kata kunci pencarian atau pilih $filterTarget lainnya.'
+            : 'Coba ubah kata kunci pencarian untuk menemukan data lainnya.')
+        : 'Ketuk tombol "+ Tambah ${schema.singular}" untuk menambahkan data baru.';
+
+    return KosCard(
+      color: AppColors.surfaceWarm,
+      padding: const EdgeInsets.symmetric(
+        horizontal: 20,
+        vertical: 28,
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: const BoxDecoration(
+              color: AppColors.iconSurface,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              _iconFor(controller.kind),
+              color: AppColors.primary,
+              size: 24,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            emptyTitle,
+            style: AppTextStyles.cardTitle,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            emptySubtitle,
+            style: AppTextStyles.caption,
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBulkActionButton(bool loading) {
+    return Material(
+      color: AppColors.surface.withValues(alpha: 0.2),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.monthPill),
+        side: BorderSide(
+          color: AppColors.surface.withValues(alpha: 0.22),
+          width: 1,
+        ),
+      ),
+      child: InkWell(
+        onTap: loading ? null : () => showBulkPaymentSheet(context),
+        borderRadius: BorderRadius.circular(AppRadius.monthPill),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.playlist_add_check_rounded,
+                size: 16,
+                color: AppColors.surface,
+              ),
+              const SizedBox(width: 5),
+              Text(
+                'Buat Massal',
+                style: AppTextStyles.caption.copyWith(
+                  color: AppColors.surface,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -550,7 +590,16 @@ class _FeatureListPageState extends State<FeatureListPage> {
                 ],
                 if (status.isNotEmpty) ...[
                   const SizedBox(height: 6),
-                  StatusBadge(status),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      StatusBadge(status),
+                      if (controller.kind == RecordKind.payment)
+                        _buildWhatsAppChip(item, store),
+                    ],
+                  ),
                 ],
               ],
             ),
@@ -562,6 +611,43 @@ class _FeatureListPageState extends State<FeatureListPage> {
             size: 20,
           ),
         ],
+      ),
+    );
+  }
+  Widget _buildWhatsAppChip(AppRecord payment, AppController store) {
+    return Material(
+      color: const Color(0xFFE3F5EA),
+      borderRadius: BorderRadius.circular(AppRadius.badge),
+      child: InkWell(
+        onTap: () {
+          WhatsAppHelper.sendPaymentMessage(
+            context: context,
+            payment: payment,
+            store: store,
+          );
+        },
+        borderRadius: BorderRadius.circular(AppRadius.badge),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.chat_outlined,
+                size: 13.5,
+                color: Color(0xFF13734C),
+              ),
+              const SizedBox(width: 4),
+              Text(
+                'Kirim WA',
+                style: AppTextStyles.badge.copyWith(
+                  fontSize: 11.5,
+                  color: const Color(0xFF13734C),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -644,7 +730,11 @@ class _FeatureFormPageState extends State<FeatureFormPage> {
     }
 
     _facilities.addAll(
-      existing?.strings('facilities') ?? [],
+      (existing?.strings('facilities') ?? []).map(
+        (item) => item.trim().toLowerCase() == 'kamar mandi'
+            ? 'Kamar mandi dalam'
+            : item,
+      ),
     );
   }
 
@@ -688,7 +778,7 @@ class _FeatureFormPageState extends State<FeatureFormPage> {
                         'Lemari',
                         'Wi-Fi',
                         'AC',
-                        'Kamar mandi',
+                        'Kamar mandi dalam',
                         ..._facilities,
                       }.map((facility) {
                         final selected = _facilities.contains(facility);
@@ -798,10 +888,13 @@ class _FeatureFormPageState extends State<FeatureFormPage> {
           TextFormField(
             controller: _initialPaymentAmount,
             enabled: !_saving,
+            style: AppTextStyles.body,
+            textAlignVertical: TextAlignVertical.center,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               hintText: 'Otomatis terisi saat kamar dipilih',
-              prefixText: 'Rp ',
+              prefixIcon: KosCurrencyPrefix(enabled: !_saving),
+              prefixIconConstraints: KosCurrencyPrefix.constraints,
             ),
             validator: Validators.amount,
           ),
@@ -921,15 +1014,50 @@ class _FeatureFormPageState extends State<FeatureFormPage> {
     TextEditingController fieldController,
   ) {
     if (spec.type == 'date') {
+      final isLeaseEndDate =
+          controller.kind == RecordKind.tenant && spec.key == 'end_date';
+      final isBillingPeriod =
+          controller.kind == RecordKind.payment && spec.key == 'period';
+
+      List<KosDatePreset>? quickPresets;
+      DateTime? defaultInitialDate;
+
+      if (isLeaseEndDate) {
+        final rawStart = _fields['start_date']?.text.trim() ?? '';
+        final parsedStart = DateTime.tryParse(rawStart);
+        final now = DateTime.now();
+        final baseDate = parsedStart != null
+            ? DateTime(parsedStart.year, parsedStart.month, parsedStart.day)
+            : DateTime(now.year, now.month, now.day);
+
+        defaultInitialDate = baseDate;
+        quickPresets = [
+          KosDatePreset(label: '+1 Bulan', date: addMonths(baseDate, 1)),
+          KosDatePreset(label: '+3 Bulan', date: addMonths(baseDate, 3)),
+          KosDatePreset(label: '+6 Bulan', date: addMonths(baseDate, 6)),
+          KosDatePreset(label: '+1 Tahun', date: addMonths(baseDate, 12)),
+        ];
+      }
+
       return KosDateFormField(
         value: fieldController.text,
         title: spec.label,
         hint: 'Pilih ${spec.label.toLowerCase()}',
         enabled: !_saving,
         optional: !spec.required,
+        quickPresets: quickPresets,
+        defaultInitialDate: defaultInitialDate,
+        displayFormatter: isBillingPeriod ? formatIndonesianMonthYear : null,
         validator: spec.required ? Validators.required : null,
         onChanged: (value) {
-          fieldController.text = value;
+          if (isBillingPeriod && value.isNotEmpty) {
+            final parsed = DateTime.tryParse(value);
+            fieldController.text = parsed != null
+                ? dateOnly(DateTime(parsed.year, parsed.month, 1))
+                : value;
+          } else {
+            fieldController.text = value;
+          }
           setState(() {});
         },
       );
@@ -1055,9 +1183,13 @@ class _FeatureFormPageState extends State<FeatureFormPage> {
               RecordKind.room,
               tenant?.text('room_id') ?? '',
             );
-            if (room != null) {
-              _fields['amount']!.text =
-                  room.number('price').round().toString();
+            final price = room != null
+                ? room.number('price')
+                : (tenant?.number('monthly_price') ?? 0);
+            if (price > 0) {
+              _fields['amount']!.text = price == price.roundToDouble()
+                  ? price.round().toString()
+                  : price.toString();
             }
           }
 
@@ -1066,9 +1198,13 @@ class _FeatureFormPageState extends State<FeatureFormPage> {
       );
     }
 
+    final isMoney = spec.type == 'money';
+
     return TextFormField(
       controller: fieldController,
       enabled: !_saving,
+      style: AppTextStyles.body,
+      textAlignVertical: isMoney ? TextAlignVertical.center : null,
       maxLines: spec.type == 'multiline' ? 3 : 1,
       keyboardType: switch (spec.type) {
         'money' => const TextInputType.numberWithOptions(decimal: true),
@@ -1076,8 +1212,9 @@ class _FeatureFormPageState extends State<FeatureFormPage> {
         _ => TextInputType.text,
       },
       decoration: InputDecoration(
-        hintText: spec.label,
-        prefixText: spec.type == 'money' ? 'Rp ' : null,
+        hintText: spec.hint ?? spec.label,
+        prefixIcon: isMoney ? KosCurrencyPrefix(enabled: !_saving) : null,
+        prefixIconConstraints: isMoney ? KosCurrencyPrefix.constraints : null,
       ),
       validator: (value) {
         if (!spec.required && (value == null || value.trim().isEmpty)) {
@@ -1206,10 +1343,8 @@ class _FeatureDetailPageState extends State<FeatureDetailPage> {
   Widget build(BuildContext context) {
     final schema = FeatureSchema.of(controller.kind);
 
-    return AnimatedBuilder(
-      animation: controller.store,
-      builder: (context, _) {
-        final item = controller.find(widget.id);
+    return Obx(() {
+      final item = controller.find(widget.id);
 
         return KosScaffold(
           title: 'Detail ${schema.singular}',
@@ -1228,8 +1363,7 @@ class _FeatureDetailPageState extends State<FeatureDetailPage> {
                 )
               : _content(item, schema),
         );
-      },
-    );
+      });
   }
 
   Widget _content(
@@ -1376,6 +1510,26 @@ class _FeatureDetailPageState extends State<FeatureDetailPage> {
             icon: Icons.check_circle_outline_rounded,
             loading: _busy,
             onPressed: () => _recordPayment(item),
+          ),
+          const SizedBox(height: 10),
+        ],
+
+        if (controller.kind == RecordKind.payment) ...[
+          CustomButton(
+            text: paidPayment
+                ? 'Kirim Kwitansi via WA'
+                : 'Kirim Pengingat via WA',
+            icon: Icons.chat_outlined,
+            outlined: !paidPayment,
+            onPressed: _busy
+                ? null
+                : () {
+                    WhatsAppHelper.sendPaymentMessage(
+                      context: context,
+                      payment: item,
+                      store: store,
+                    );
+                  },
           ),
           const SizedBox(height: 10),
         ],

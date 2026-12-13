@@ -61,6 +61,35 @@ String formatIndonesianDate(String rawDate) {
   return '${dt.day} ${_indonesianMonths[dt.month - 1]} ${dt.year}';
 }
 
+/// Memformat `YYYY-MM-DD` menjadi bulan dan tahun Indonesia (`Desember 2026`).
+String formatIndonesianMonthYear(String rawDate) {
+  final dt = DateTime.tryParse(rawDate.trim());
+  if (dt == null) return rawDate;
+  return '${_indonesianMonths[dt.month - 1]} ${dt.year}';
+}
+
+/// Menambahkan [months] bulan ke [base] dengan menjaga agar hari tidak
+/// melampaui jumlah hari pada bulan tujuan (mis. 31 Jan + 1 bulan -> 28/29 Feb).
+DateTime addMonths(DateTime base, int months) {
+  final totalMonths = base.year * 12 + (base.month - 1) + months;
+  final targetYear = totalMonths ~/ 12;
+  final targetMonth = (totalMonths % 12) + 1;
+  final lastDayOfMonth = DateTime(targetYear, targetMonth + 1, 0).day;
+  final clampedDay = base.day > lastDayOfMonth ? lastDayOfMonth : base.day;
+  return DateTime(targetYear, targetMonth, clampedDay);
+}
+
+/// Item tombol pintas tanggal untuk [showKosDatePicker] dan [KosDateFormField].
+class KosDatePreset {
+  final String label;
+  final DateTime date;
+
+  const KosDatePreset({
+    required this.label,
+    required this.date,
+  });
+}
+
 String _formatFullIndonesianDate(DateTime dt) {
   final weekday = _indonesianWeekdays[dt.weekday - 1];
   final month = _indonesianMonths[dt.month - 1];
@@ -79,6 +108,7 @@ Future<DateTime?> showKosDatePicker({
   String title = 'Pilih Tanggal',
   DateTime? firstDate,
   DateTime? lastDate,
+  List<KosDatePreset>? quickPresets,
 }) {
   final minDate = firstDate ?? DateTime(2000, 1, 1);
   final maxDate = lastDate ?? DateTime(2100, 12, 31);
@@ -92,6 +122,7 @@ Future<DateTime?> showKosDatePicker({
       initialDate: initialDate,
       firstDate: minDate,
       lastDate: maxDate,
+      quickPresets: quickPresets,
     ),
   );
 }
@@ -101,12 +132,14 @@ class _KosCalendarSheet extends StatefulWidget {
   final DateTime initialDate;
   final DateTime firstDate;
   final DateTime lastDate;
+  final List<KosDatePreset>? quickPresets;
 
   const _KosCalendarSheet({
     required this.title,
     required this.initialDate,
     required this.firstDate,
     required this.lastDate,
+    this.quickPresets,
   });
 
   @override
@@ -232,53 +265,53 @@ class _KosCalendarSheetState extends State<_KosCalendarSheet> {
               ),
               const SizedBox(height: 12),
 
-              // Pintasan cepat (Hari Ini, Awal Bulan, +7 Hari, +30 Hari)
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _QuickDateChip(
-                      label: 'Hari Ini',
-                      selected: _isSameDay(_selectedDate, today),
-                      onTap: () => _selectAndJump(today),
+              // Pintasan cepat (bawaan atau kustom via quickPresets)
+              Builder(
+                builder: (_) {
+                  final presets = widget.quickPresets ??
+                      [
+                        KosDatePreset(label: 'Hari Ini', date: today),
+                        KosDatePreset(
+                          label: 'Awal Bulan',
+                          date: DateTime(today.year, today.month, 1),
+                        ),
+                        KosDatePreset(
+                          label: '+7 Hari',
+                          date: today.add(const Duration(days: 7)),
+                        ),
+                        KosDatePreset(
+                          label: '+30 Hari',
+                          date: today.add(const Duration(days: 30)),
+                        ),
+                      ];
+
+                  if (presets.isEmpty) {
+                    return const SizedBox.shrink();
+                  }
+
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: List.generate(presets.length, (index) {
+                          final preset = presets[index];
+                          return Padding(
+                            padding: EdgeInsets.only(
+                              right: index < presets.length - 1 ? 8 : 0,
+                            ),
+                            child: _QuickDateChip(
+                              label: preset.label,
+                              selected: _isSameDay(_selectedDate, preset.date),
+                              onTap: () => _selectAndJump(preset.date),
+                            ),
+                          );
+                        }),
+                      ),
                     ),
-                    const SizedBox(width: 8),
-                    _QuickDateChip(
-                      label: 'Awal Bulan',
-                      selected: _isSameDay(
-                        _selectedDate,
-                        DateTime(today.year, today.month, 1),
-                      ),
-                      onTap: () => _selectAndJump(
-                        DateTime(today.year, today.month, 1),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    _QuickDateChip(
-                      label: '+7 Hari',
-                      selected: _isSameDay(
-                        _selectedDate,
-                        today.add(const Duration(days: 7)),
-                      ),
-                      onTap: () => _selectAndJump(
-                        today.add(const Duration(days: 7)),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    _QuickDateChip(
-                      label: '+30 Hari',
-                      selected: _isSameDay(
-                        _selectedDate,
-                        today.add(const Duration(days: 30)),
-                      ),
-                      onTap: () => _selectAndJump(
-                        today.add(const Duration(days: 30)),
-                      ),
-                    ),
-                  ],
-                ),
+                  );
+                },
               ),
-              const SizedBox(height: 14),
 
               // Bar navigasi bulan & tahun
               Row(
@@ -940,6 +973,9 @@ class KosDateFormField extends StatelessWidget {
   final String hint;
   final bool enabled;
   final bool optional;
+  final List<KosDatePreset>? quickPresets;
+  final DateTime? defaultInitialDate;
+  final String Function(String rawDate)? displayFormatter;
   final String? Function(String?)? validator;
   final ValueChanged<String> onChanged;
 
@@ -950,6 +986,9 @@ class KosDateFormField extends StatelessWidget {
     this.hint = 'Pilih tanggal',
     this.enabled = true,
     this.optional = false,
+    this.quickPresets,
+    this.defaultInitialDate,
+    this.displayFormatter,
     this.validator,
     required this.onChanged,
   });
@@ -974,12 +1013,14 @@ class KosDateFormField extends StatelessWidget {
                 onTap: !enabled
                     ? null
                     : () async {
-                        final initial =
-                            DateTime.tryParse(value) ?? DateTime.now();
+                        final initial = DateTime.tryParse(value) ??
+                            defaultInitialDate ??
+                            DateTime.now();
                         final picked = await showKosDatePicker(
                           context: context,
                           initialDate: initial,
                           title: title,
+                          quickPresets: quickPresets,
                         );
                         if (picked == null || !state.mounted) return;
                         final formatted = dateOnly(picked);
@@ -1017,7 +1058,11 @@ class KosDateFormField extends StatelessWidget {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          hasValue ? formatIndonesianDate(value) : hint,
+                          hasValue
+                              ? (displayFormatter ?? formatIndonesianDate)(
+                                  value,
+                                )
+                              : hint,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyles.body.copyWith(
@@ -1238,6 +1283,15 @@ class KosSelectFormField extends StatelessWidget {
 /// Pilihan pill/chip interaktif inline untuk opsi singkat (Status, Kategori,
 /// Metode Pembayaran) sehingga tidak memakai dropdown popup bawaan sistem.
 class KosChoiceGroupField extends StatelessWidget {
+  static bool _isCheckLikeIcon(IconData? icon) {
+    return icon == Icons.check_rounded ||
+        icon == Icons.check_circle_rounded ||
+        icon == Icons.check_circle_outline_rounded ||
+        icon == Icons.task_alt_rounded ||
+        icon == Icons.done_rounded ||
+        icon == Icons.done_all_rounded;
+  }
+
   final String value;
   final List<KosOptionItem> options;
   final bool enabled;
@@ -1268,6 +1322,8 @@ class KosChoiceGroupField extends StatelessWidget {
               runSpacing: 8,
               children: options.map((item) {
                 final isSelected = item.value == value;
+                final showTrailingCheck =
+                    isSelected && !_isCheckLikeIcon(item.icon);
 
                 return Material(
                   color: isSelected ? AppColors.primary : AppColors.chipSurface,
@@ -1320,7 +1376,7 @@ class KosChoiceGroupField extends StatelessWidget {
                                   : AppColors.textCardTitle,
                             ),
                           ),
-                          if (isSelected) ...[
+                          if (showTrailingCheck) ...[
                             const SizedBox(width: 6),
                             const Icon(
                               Icons.check_rounded,
@@ -1351,6 +1407,105 @@ class KosChoiceGroupField extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// Prefix `Rp` permanen untuk seluruh input nominal agar selalu tampil sejak awal
+/// (baik saat field fokus maupun belum fokus) dan sejajar vertikal dengan teks input.
+class KosCurrencyPrefix extends StatelessWidget {
+  final bool enabled;
+
+  const KosCurrencyPrefix({
+    super.key,
+    this.enabled = true,
+  });
+
+  static const BoxConstraints constraints = BoxConstraints(
+    minWidth: 0,
+    minHeight: 0,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 14, right: 8),
+      child: Text(
+        'Rp',
+        style: AppTextStyles.body.copyWith(
+          fontWeight: FontWeight.w600,
+          color: enabled ? AppColors.textSecondary : AppColors.textMuted,
+        ),
+      ),
+    );
+  }
+}
+
+/// Filter chip / pill bersama dengan latar aktif `#006C46` dan tidak aktif
+/// `#EDF3EA` agar konsisten dan jelas terlihat di atas motif background.
+class KosFilterPill extends StatelessWidget {
+  final String label;
+  final bool isActive;
+  final VoidCallback onTap;
+  final double? height;
+  final EdgeInsetsGeometry padding;
+  final double fontSize;
+
+  const KosFilterPill({
+    super.key,
+    required this.label,
+    required this.isActive,
+    required this.onTap,
+    this.height,
+    this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    this.fontSize = 13,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOut,
+      height: height,
+      decoration: BoxDecoration(
+        color: isActive ? AppColors.primaryAccent : AppColors.chipSurface,
+        borderRadius: BorderRadius.circular(AppRadius.filterPill),
+        boxShadow: isActive ? AppShadows.roomCard : const [],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppRadius.filterPill),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppRadius.filterPill),
+          child: height != null
+              ? Center(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.button.copyWith(
+                      fontSize: fontSize,
+                      color: isActive
+                          ? AppColors.surface
+                          : AppColors.textFilterInactive,
+                    ),
+                  ),
+                )
+              : Padding(
+                  padding: padding,
+                  child: Text(
+                    label,
+                    style: AppTextStyles.button.copyWith(
+                      fontSize: fontSize,
+                      color: isActive
+                          ? AppColors.surface
+                          : AppColors.textFilterInactive,
+                    ),
+                  ),
+                ),
+        ),
+      ),
     );
   }
 }

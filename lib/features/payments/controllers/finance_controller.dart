@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:get/get.dart';
 
 import '../../../core/controllers/app_controller.dart';
 import '../../../core/models/app_record.dart';
@@ -21,27 +21,45 @@ class MonthlyFinanceTrend {
   });
 }
 
-/// Controller halaman `Keuangan` yang menyinkronkan data pemasukan (`payments.php`)
-/// dan pengeluaran (`expenses.php`) secara real-time melalui [AppController].
-class FinanceController extends ChangeNotifier {
+/// Controller halaman `Keuangan` berbasis GetX yang menyinkronkan data
+/// pemasukan (`payments.php`) dan pengeluaran (`expenses.php`) secara real-time
+/// melalui [AppController].
+class FinanceController extends GetxController {
   final AppController _store;
 
-  DateTime _selectedPeriod;
-  bool _hasLoadedOnce = false;
+  final Rx<DateTime> selectedPeriodRx;
+  final RxBool hasLoadedOnceRx = false.obs;
+
+  Worker? _loadingWorker;
 
   FinanceController({AppController? store})
       : _store = store ?? AppController.instance,
-        _selectedPeriod = DateTime(DateTime.now().year, DateTime.now().month, 1) {
-    _store.addListener(_onStoreChanged);
+        selectedPeriodRx =
+            DateTime(DateTime.now().year, DateTime.now().month, 1).obs;
+
+  @override
+  void onInit() {
+    super.onInit();
+    _loadingWorker = ever<bool>(_store.isLoading, (loading) {
+      if (!loading) {
+        hasLoadedOnceRx.value = true;
+      }
+    });
   }
 
-  DateTime get selectedPeriod => _selectedPeriod;
+  @override
+  void onClose() {
+    _loadingWorker?.dispose();
+    super.onClose();
+  }
+
+  DateTime get selectedPeriod => selectedPeriodRx.value;
   bool get isLoading => _store.loading;
   String? get error => _store.error;
 
   bool get showSkeleton =>
       _store.loading &&
-      !_hasLoadedOnce &&
+      !hasLoadedOnceRx.value &&
       payments.isEmpty &&
       expenses.isEmpty;
 
@@ -81,22 +99,26 @@ class FinanceController extends ChangeNotifier {
         .fold<double>(0.0, (sum, e) => sum + e.amount);
   }
 
-  double get totalIncome => incomeFor(_selectedPeriod);
-  double get totalExpense => expenseFor(_selectedPeriod);
+  double get totalIncome => incomeFor(selectedPeriod);
+  double get totalExpense => expenseFor(selectedPeriod);
   double get netBalance => totalIncome - totalExpense;
 
   int get paidCountThisMonth => payments
       .where((p) =>
           p.isPaid &&
-          _isSameMonth(p.paidAtDate ?? p.billingMonthDate, _selectedPeriod))
+          _isSameMonth(p.paidAtDate ?? p.billingMonthDate, selectedPeriod))
       .length;
 
   int get unpaidCountTotal => payments
       .where((p) => p.effectiveStatus() != PaymentStatus.lunas)
       .length;
 
+  double get unpaidAmountTotal => payments
+      .where((p) => p.effectiveStatus() != PaymentStatus.lunas)
+      .fold<double>(0.0, (sum, p) => sum + p.amount);
+
   int get expenseCountThisMonth => expenses
-      .where((e) => _isSameMonth(e.expenseDateTime, _selectedPeriod))
+      .where((e) => _isSameMonth(e.expenseDateTime, selectedPeriod))
       .length;
 
   /// Tren 6 bulan berakhir pada [selectedPeriod] (terurut kronologis).
@@ -116,9 +138,10 @@ class FinanceController extends ChangeNotifier {
       'Des',
     ];
 
+    final period = selectedPeriod;
     return List.generate(6, (index) {
       final offset = 5 - index;
-      final date = DateTime(_selectedPeriod.year, _selectedPeriod.month - offset, 1);
+      final date = DateTime(period.year, period.month - offset, 1);
       return MonthlyFinanceTrend(
         period: date,
         shortMonth: shortMonths[date.month - 1],
@@ -132,7 +155,7 @@ class FinanceController extends ChangeNotifier {
     final now = DateTime.now();
     final set = <DateTime>{
       for (var i = 0; i < 6; i++) DateTime(now.year, now.month - i, 1),
-      _selectedPeriod,
+      selectedPeriod,
     };
 
     for (final p in payments) {
@@ -150,23 +173,21 @@ class FinanceController extends ChangeNotifier {
 
   void selectPeriod(DateTime period) {
     final normalized = DateTime(period.year, period.month, 1);
-    if (_selectedPeriod == normalized) return;
-    _selectedPeriod = normalized;
-    notifyListeners();
+    if (selectedPeriodRx.value == normalized) return;
+    selectedPeriodRx.value = normalized;
   }
 
   Future<void> loadIfEmpty() async {
     if (payments.isNotEmpty || expenses.isNotEmpty) {
-      _hasLoadedOnce = true;
+      hasLoadedOnceRx.value = true;
       return;
     }
-    await refresh();
+    await refreshData();
   }
 
-  Future<void> refresh() async {
+  Future<void> refreshData() async {
     await _store.load();
-    _hasLoadedOnce = true;
-    notifyListeners();
+    hasLoadedOnceRx.value = true;
   }
 
   bool _isSameMonth(DateTime? date, DateTime period) {
@@ -180,18 +201,5 @@ class FinanceController extends ChangeNotifier {
       'id': record.id,
       ...record.data,
     };
-  }
-
-  void _onStoreChanged() {
-    if (!_store.loading) {
-      _hasLoadedOnce = true;
-    }
-    notifyListeners();
-  }
-
-  @override
-  void dispose() {
-    _store.removeListener(_onStoreChanged);
-    super.dispose();
   }
 }

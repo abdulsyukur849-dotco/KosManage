@@ -8,6 +8,7 @@ class FieldSpec {
   final String type;
   final bool required;
   final List<String> options;
+  final String? hint;
 
   const FieldSpec(
       this.key,
@@ -15,6 +16,7 @@ class FieldSpec {
         this.type = 'text',
         this.required = true,
         this.options = const [],
+        this.hint,
       });
 }
 
@@ -48,7 +50,11 @@ class FeatureSchema {
         'Perbaikan',
       ],
       fields: [
-        FieldSpec('number', 'Nomor kamar'),
+        FieldSpec(
+          'number',
+          'Nomor kamar',
+          hint: 'Contoh: A-01 atau 101',
+        ),
         FieldSpec(
           'price',
           'Harga sewa per bulan',
@@ -159,6 +165,13 @@ class FeatureSchema {
       title: 'Riwayat Pengeluaran',
       singular: 'Pengeluaran',
       subtitle: 'Catat biaya operasional kos',
+      filters: [
+        'Semua',
+        'Utilitas',
+        'Perawatan',
+        'Kebersihan',
+        'Lainnya',
+      ],
       fields: [
         FieldSpec(
           'category',
@@ -174,6 +187,7 @@ class FeatureSchema {
         FieldSpec(
           'description',
           'Deskripsi',
+          hint: 'Contoh: Token listrik, ganti keran',
         ),
         FieldSpec(
           'amount',
@@ -206,6 +220,7 @@ class FeatureSchema {
         FieldSpec(
           'title',
           'Judul keluhan',
+          hint: 'Contoh: AC tidak dingin, lampu mati',
         ),
         FieldSpec(
           'description',

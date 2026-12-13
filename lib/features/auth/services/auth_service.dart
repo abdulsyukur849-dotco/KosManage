@@ -168,8 +168,8 @@ class AuthService {
     return session;
   }
 
-  /// Mendaftarkan akun pengelola kos baru ke endpoint `POST api/register.php`,
-  /// lalu langsung mengaktifkan sesi dan memuat data kos milik akun tersebut.
+  /// Mendaftarkan akun pengelola kos baru ke endpoint `POST api/register.php`.
+  /// Sesi belum diaktifkan agar pengguna tetap harus masuk melalui halaman Login.
   Future<AuthSessionModel> register({
     required String name,
     required String email,
@@ -277,9 +277,6 @@ class AuthService {
       );
     }
 
-    final token = JsonParser.toNullableString(
-      dataMap['token'] ?? decodedBody['token'],
-    );
     final registeredName = JsonParser.toText(
       dataMap['name'],
       fallback: normalizedName,
@@ -289,36 +286,19 @@ class AuthService {
       fallback: normalizedEmail,
     );
 
-    ApiClient.instance.token = token;
-    ApiConstants.configure(
+    // Pastikan sesi tidak aktif otomatis; pengguna harus login secara manual.
+    signedIn = false;
+    currentSession = null;
+    ApiClient.instance.token = null;
+    ApiConstants.clearSession();
+
+    return AuthSessionModel(
+      ownerId: sessionOwnerId,
       baseUrl: resolvedBaseUrl,
-      ownerId: sessionOwnerId,
-    );
-
-    final store = AppController.instance;
-    store.reset();
-    store.updateProfile(registeredName, registeredEmail, '');
-    await store.load();
-
-    if (store.error != null) {
-      ApiClient.instance.token = null;
-      ApiConstants.clearSession();
-      throw ApiException(store.error!);
-    }
-
-    final session = AuthSessionModel(
-      ownerId: sessionOwnerId,
-      baseUrl: ApiConstants.baseUrl,
       name: registeredName,
       email: registeredEmail,
       phone: '',
-      token: token,
     );
-
-    currentSession = session;
-    signedIn = true;
-
-    return session;
   }
 
   Future<void> changePassword(

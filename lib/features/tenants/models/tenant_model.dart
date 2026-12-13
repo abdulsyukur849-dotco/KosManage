@@ -71,6 +71,25 @@ class TenantModel {
     );
   }
 
+  /// Representasi JSON standar dari model penghuni (`Model -> JSON`).
+  Map<String, dynamic> toJson() {
+    final trimmedAddress = address?.trim() ?? '';
+    final trimmedEndDate = endDate?.trim() ?? '';
+    return {
+      'id': id,
+      'room_id': roomId,
+      'room_number': roomNumber.trim(),
+      'monthly_price': monthlyPrice,
+      'full_name': fullName.trim(),
+      'phone': phone.trim(),
+      'address': trimmedAddress.isEmpty ? null : trimmedAddress,
+      'start_date': startDate.trim(),
+      'end_date': trimmedEndDate.isEmpty ? null : trimmedEndDate,
+      'status': status.apiValue,
+      if (createdAt != null) 'created_at': createdAt,
+    };
+  }
+
   /// Payload JSON sesuai kontrak `POST` dan `PUT api/tenants.php`.
   ///
   /// - Pada `POST`: sertakan `initialPaymentMethod` (`'tunai'`/`'transfer'`/`'lainnya'`)

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_text_styles.dart';
@@ -6,6 +7,7 @@ import '../../../core/constants/app_assets.dart';
 import '../../../core/controllers/feature_controller.dart';
 import '../../../core/models/app_record.dart';
 import '../../../core/widgets/feature_pages.dart';
+import '../../../core/widgets/kos_toast.dart';
 import '../../dashboard/widgets/dashboard_cards.dart';
 import '../controllers/room_management_controller.dart';
 import '../models/room_model.dart';
@@ -36,11 +38,21 @@ class ManajemenKamarPage extends StatefulWidget {
 class _ManajemenKamarPageState extends State<ManajemenKamarPage> {
   late final RoomManagementController _controller;
   late final TextEditingController _searchController;
+  String? _controllerTag;
 
   @override
   void initState() {
     super.initState();
-    _controller = RoomManagementController();
+    _controllerTag = widget.showBackButton
+        ? 'rooms-standalone-${identityHashCode(this)}'
+        : null;
+    if (Get.isRegistered<RoomManagementController>(tag: _controllerTag)) {
+      Get.delete<RoomManagementController>(tag: _controllerTag, force: true);
+    }
+    _controller = Get.put<RoomManagementController>(
+      RoomManagementController(),
+      tag: _controllerTag,
+    );
     _searchController = TextEditingController();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -51,7 +63,9 @@ class _ManajemenKamarPageState extends State<ManajemenKamarPage> {
   @override
   void dispose() {
     _searchController.dispose();
-    _controller.dispose();
+    if (Get.isRegistered<RoomManagementController>(tag: _controllerTag)) {
+      Get.delete<RoomManagementController>(tag: _controllerTag);
+    }
     super.dispose();
   }
 
@@ -59,9 +73,7 @@ class _ManajemenKamarPageState extends State<ManajemenKamarPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.backgroundCream,
-      body: ListenableBuilder(
-        listenable: _controller,
-        builder: (context, _) {
+      body: Obx(() {
           final filtered = _controller.filteredRooms;
 
           return Container(
@@ -79,7 +91,7 @@ class _ManajemenKamarPageState extends State<ManajemenKamarPage> {
                       RefreshIndicator(
                         color: AppColors.primary,
                         backgroundColor: AppColors.surface,
-                        onRefresh: _controller.refresh,
+                        onRefresh: _controller.refreshData,
                         child: SingleChildScrollView(
                           physics: const AlwaysScrollableScrollPhysics(),
                           padding: const EdgeInsets.fromLTRB(16, 14, 16, 96),
@@ -155,7 +167,7 @@ class _ManajemenKamarPageState extends State<ManajemenKamarPage> {
                               if (_controller.error != null) ...[
                                 DashboardErrorBanner(
                                   message: _controller.error!,
-                                  onRetry: _controller.refresh,
+                                  onRetry: _controller.refreshData,
                                 ),
                                 const SizedBox(height: 12),
                               ],
@@ -196,8 +208,7 @@ class _ManajemenKamarPageState extends State<ManajemenKamarPage> {
               ],
             ),
           );
-        },
-      ),
+        }),
     );
   }
 
@@ -369,14 +380,13 @@ class _ManajemenKamarPageState extends State<ManajemenKamarPage> {
 
   void _showDefaultNotificationInfo() {
     final count = _controller.notificationCount;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          count > 0
-              ? 'Terdapat $count notifikasi tagihan/keluhan aktif.'
-              : 'Tidak ada notifikasi baru saat ini.',
-        ),
-      ),
+    KosToast.show(
+      context,
+      title: 'Notifikasi',
+      message: count > 0
+          ? 'Terdapat $count notifikasi tagihan/keluhan aktif.'
+          : 'Tidak ada notifikasi baru saat ini.',
+      type: KosToastType.info,
     );
   }
 }

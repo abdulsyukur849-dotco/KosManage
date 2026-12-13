@@ -1,6 +1,7 @@
 // lib/features/auth/pages/login_page.dart
 
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 import '../../../app/routes/app_routes.dart';
 import '../../../app/theme/app_colors.dart';
@@ -20,15 +21,26 @@ class _LoginPageState extends State<LoginPage> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _loginController = LoginController();
+  late final LoginController _loginController;
 
   static const Color _inputIconColor = Color(0xFF6B7873);
+
+  @override
+  void initState() {
+    super.initState();
+    if (Get.isRegistered<LoginController>()) {
+      Get.delete<LoginController>(force: true);
+    }
+    _loginController = Get.put<LoginController>(LoginController());
+  }
 
   @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
-    _loginController.dispose();
+    if (Get.isRegistered<LoginController>()) {
+      Get.delete<LoginController>();
+    }
     super.dispose();
   }
 
@@ -36,9 +48,7 @@ class _LoginPageState extends State<LoginPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      body: ListenableBuilder(
-        listenable: _loginController,
-        builder: (context, _) {
+      body: Obx(() {
           return Container(
             decoration: const BoxDecoration(
               gradient: AppColors.loginBackgroundGradient,
@@ -213,8 +223,7 @@ class _LoginPageState extends State<LoginPage> {
               ],
             ),
           );
-        },
-      ),
+        }),
     );
   }
 
@@ -517,56 +526,35 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   Future<void> _showForgotPasswordDialog() async {
-    final recoveryEmailController = TextEditingController(
-      text: _emailController.text.trim(),
-    );
+    FocusScope.of(context).unfocus();
 
-    await showDialog<void>(
+    final openRegister = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
           title: const Text('Lupa Kata Sandi'),
-          content: Column(
+          content: const Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Atur ulang akses akun pengelola kos Anda.',
-                style: AppTextStyles.subtitle,
+              Text(
+                'Pengaturan ulang kata sandi dilakukan melalui admin pengelola kos.',
+                style: AppTextStyles.body,
               ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: recoveryEmailController,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(
-                  labelText: 'Email terdaftar',
-                  hintText: 'pengelola@kosmanage.id',
-                ),
-              ),
-              const SizedBox(height: 10),
-              const Text(
-                'Hubungi admin pengelola kos apabila Anda memerlukan bantuan pengaturan ulang kata sandi.',
+              SizedBox(height: 10),
+              Text(
+                'Silakan hubungi admin untuk memperbarui kata sandi akun Anda, atau buat akun baru jika belum terdaftar.',
                 style: AppTextStyles.caption,
               ),
             ],
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Tutup'),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Daftar Akun'),
             ),
             FilledButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Permintaan bantuan pemulihan akun telah dicatat.',
-                    ),
-                  ),
-                );
-              },
+              onPressed: () => Navigator.pop(dialogContext, false),
               child: const Text('Mengerti'),
             ),
           ],
@@ -574,6 +562,8 @@ class _LoginPageState extends State<LoginPage> {
       },
     );
 
-    recoveryEmailController.dispose();
+    if (openRegister == true && mounted) {
+      Navigator.pushNamed(context, AppRoutes.register);
+    }
   }
 }

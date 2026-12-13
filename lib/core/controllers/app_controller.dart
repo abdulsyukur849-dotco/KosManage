@@ -1,6 +1,6 @@
 // lib/core/controllers/app_controller.dart
 
-import 'package:flutter/foundation.dart';
+import 'package:get/get.dart';
 
 import '../constants/api_constants.dart';
 import '../models/app_record.dart';
@@ -12,13 +12,17 @@ import '../../features/payments/services/payment_service.dart';
 import '../../features/expenses/services/expense_service.dart';
 import '../../features/complaints/services/complaint_service.dart';
 
-class AppController extends ChangeNotifier {
-  AppController._();
+/// Store & state management global aplikasi berbasis GetX ([GetxController] + `.obs`).
+class AppController extends GetxController {
+  static AppController get instance {
+    if (!Get.isRegistered<AppController>()) {
+      return Get.put<AppController>(AppController(), permanent: true);
+    }
+    return Get.find<AppController>();
+  }
 
-  static final instance = AppController._();
-
-  final Map<RecordKind, List<AppRecord>> _records = {
-    for (final kind in RecordKind.values) kind: [],
+  final Map<RecordKind, RxList<AppRecord>> _records = {
+    for (final kind in RecordKind.values) kind: <AppRecord>[].obs,
   };
 
   final Map<RecordKind, RecordService> _services = {
@@ -29,20 +33,38 @@ class AppController extends ChangeNotifier {
     RecordKind.complaint: ComplaintService(),
   };
 
-  bool loading = false;
-  String? error;
+  final RxBool isLoading = false.obs;
+  final RxnString errorMessage = RxnString();
+  final RxInt dataRevision = 0.obs;
+
+  final RxString profileNameRx = 'Pengelola Kos'.obs;
+  final RxString profileEmailRx = ''.obs;
+  final RxString profilePhoneRx = ''.obs;
+
+  bool get loading => isLoading.value;
+  set loading(bool value) => isLoading.value = value;
+
+  String? get error => errorMessage.value;
+  set error(String? value) => errorMessage.value = value;
+
+  String get profileName => profileNameRx.value;
+  set profileName(String value) => profileNameRx.value = value;
+
+  String get profileEmail => profileEmailRx.value;
+  set profileEmail(String value) => profileEmailRx.value = value;
+
+  String get profilePhone => profilePhoneRx.value;
+  set profilePhone(String value) => profilePhoneRx.value = value;
 
   int _revision = 0;
 
-  String profileName = 'Pengelola Kos';
-  String profileEmail = '';
-  String profilePhone = '';
-
   List<AppRecord> items(RecordKind kind) {
+    dataRevision.value;
     return List.unmodifiable(_records[kind]!);
   }
 
   AppRecord? find(RecordKind kind, String id) {
+    dataRevision.value;
     for (final item in _records[kind]!) {
       if (item.id == id) return item;
     }
@@ -138,13 +160,14 @@ class AppController extends ChangeNotifier {
     _revision++;
 
     for (final kind in RecordKind.values) {
-      _records[kind] = [];
+      _records[kind]!.clear();
     }
 
     loading = false;
     error = null;
+    dataRevision.value++;
 
-    notifyListeners();
+    update();
   }
 
   Future<void> load() async {
@@ -155,7 +178,7 @@ class AppController extends ChangeNotifier {
     loading = true;
     error = null;
 
-    notifyListeners();
+    update();
 
     try {
       final kinds = RecordKind.values;
@@ -167,8 +190,9 @@ class AppController extends ChangeNotifier {
       if (revision != _revision) return;
 
       for (var i = 0; i < kinds.length; i++) {
-        _records[kinds[i]] = results[i];
+        _records[kinds[i]]!.assignAll(results[i]);
       }
+      dataRevision.value++;
     } catch (exception) {
       if (revision == _revision) {
         error = exception.toString();
@@ -176,7 +200,7 @@ class AppController extends ChangeNotifier {
     } finally {
       if (revision == _revision) {
         loading = false;
-        notifyListeners();
+        update();
       }
     }
   }
@@ -339,8 +363,9 @@ class AppController extends ChangeNotifier {
 
     if (kind == RecordKind.room) {
       try {
-        _records[RecordKind.tenant] =
-            await _services[RecordKind.tenant]!.fetchAll();
+        _records[RecordKind.tenant]!.assignAll(
+          await _services[RecordKind.tenant]!.fetchAll(),
+        );
       } catch (_) {
         // Biarkan data penghuni lokal jika sinkronisasi opsional gagal.
       }
@@ -352,8 +377,8 @@ class AppController extends ChangeNotifier {
           _services[RecordKind.room]!.fetchAll(),
           _services[RecordKind.payment]!.fetchAll(),
         ]);
-        _records[RecordKind.room] = synced[0];
-        _records[RecordKind.payment] = synced[1];
+        _records[RecordKind.room]!.assignAll(synced[0]);
+        _records[RecordKind.payment]!.assignAll(synced[1]);
       } catch (exception) {
         error = 'Penghuni sudah tersimpan, '
             'tetapi sinkronisasi kamar dan pembayaran awal belum berhasil: '
@@ -361,7 +386,8 @@ class AppController extends ChangeNotifier {
       }
     }
 
-    notifyListeners();
+    dataRevision.value++;
+    update();
 
     return record;
   }
@@ -397,7 +423,7 @@ class AppController extends ChangeNotifier {
         );
 
         for (var i = 0; i < relatedKinds.length; i++) {
-          _records[relatedKinds[i]] = results[i];
+          _records[relatedKinds[i]]!.assignAll(results[i]);
         }
       } catch (_) {
         // Penghapusan kamar sudah berhasil di backend.
@@ -419,7 +445,7 @@ class AppController extends ChangeNotifier {
         );
 
         for (var i = 0; i < relatedKinds.length; i++) {
-          _records[relatedKinds[i]] = results[i];
+          _records[relatedKinds[i]]!.assignAll(results[i]);
         }
       } catch (exception) {
         error = 'Penghuni telah dihapus, '
@@ -428,7 +454,8 @@ class AppController extends ChangeNotifier {
       }
     }
 
-    notifyListeners();
+    dataRevision.value++;
+    update();
   }
 
   void updateProfile(
@@ -440,7 +467,8 @@ class AppController extends ChangeNotifier {
     profileName = name;
     profileEmail = email;
     profilePhone = phone;
+    dataRevision.value++;
 
-    notifyListeners();
+    update();
   }
 }

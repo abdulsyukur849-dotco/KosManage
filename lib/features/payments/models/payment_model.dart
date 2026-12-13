@@ -121,6 +121,26 @@ class PaymentModel {
     );
   }
 
+  /// Representasi JSON standar dari model pembayaran/tagihan (`Model -> JSON`).
+  Map<String, dynamic> toJson() {
+    final trimmedNote = note?.trim() ?? '';
+    return {
+      'id': id,
+      'owner_id': ownerId,
+      'tenant_id': tenantId,
+      'full_name': fullName.trim(),
+      'room_number': roomNumber.trim(),
+      'billing_month': billingMonth.trim(),
+      'amount': amount,
+      'due_date': dueDate.trim(),
+      'paid_at': paidAt,
+      'payment_method': paymentMethod?.apiValue,
+      'status': status.apiValue,
+      'note': trimmedNote.isEmpty ? null : trimmedNote,
+      if (createdAt != null) 'created_at': createdAt,
+    };
+  }
+
   /// Payload JSON sesuai kontrak `POST` dan `PUT api/payments.php`.
   /// Nilai `paid_at` diisi otomatis oleh server saat `status == 'lunas'`.
   Map<String, dynamic> toApiPayload({required int ownerId}) {

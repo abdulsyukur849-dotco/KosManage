@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:get/get.dart';
 
 import '../../../core/controllers/app_controller.dart';
 import '../../../core/models/app_record.dart';
@@ -16,32 +16,48 @@ enum RoomFilter {
   const RoomFilter(this.label);
 }
 
-/// Controller untuk halaman `Manajemen Kamar` dan `Detail Kamar`.
+/// Controller berbasis GetX untuk halaman `Manajemen Kamar` dan `Detail Kamar`.
 ///
 /// Menyinkronkan data secara real-time dengan [AppController] yang terhubung ke
 /// endpoint `api/rooms.php`, `api/tenants.php`, `api/payments.php`, dan
-/// `api/complaints.php` pada `C:\laragon\www\kosmanage_api`.
-class RoomManagementController extends ChangeNotifier {
+/// `api/complaints.php`.
+class RoomManagementController extends GetxController {
   final AppController _store;
 
-  RoomFilter _filter = RoomFilter.semua;
-  String _searchQuery = '';
-  bool _isVacating = false;
-  bool _hasLoadedOnce = false;
+  final Rx<RoomFilter> filterRx = RoomFilter.semua.obs;
+  final RxString searchQueryRx = ''.obs;
+  final RxBool isVacatingRx = false.obs;
+  final RxBool hasLoadedOnceRx = false.obs;
+
+  Worker? _loadingWorker;
 
   RoomManagementController({AppController? store})
-      : _store = store ?? AppController.instance {
-    _store.addListener(_onStoreChanged);
+      : _store = store ?? AppController.instance;
+
+  @override
+  void onInit() {
+    super.onInit();
+    _loadingWorker = ever<bool>(_store.isLoading, (loading) {
+      if (!loading) {
+        hasLoadedOnceRx.value = true;
+      }
+    });
   }
 
-  RoomFilter get filter => _filter;
-  String get searchQuery => _searchQuery;
+  @override
+  void onClose() {
+    _loadingWorker?.dispose();
+    super.onClose();
+  }
+
+  RoomFilter get filter => filterRx.value;
+  String get searchQuery => searchQueryRx.value;
   bool get isLoading => _store.loading;
-  bool get isVacating => _isVacating;
+  bool get isVacating => isVacatingRx.value;
   String? get error => _store.error;
 
   bool get showSkeleton =>
-      _store.loading && !_hasLoadedOnce && rooms.isEmpty;
+      _store.loading && !hasLoadedOnceRx.value && rooms.isEmpty;
 
   List<RoomModel> get rooms => _store
       .items(RecordKind.room)
@@ -94,10 +110,11 @@ class RoomManagementController extends ChangeNotifier {
 
   /// Daftar kamar setelah disaring berdasarkan filter status dan kata kunci pencarian.
   List<RoomModel> get filteredRooms {
-    final query = _searchQuery.trim().toLowerCase();
+    final query = searchQueryRx.value.trim().toLowerCase();
+    final activeFilter = filterRx.value;
 
     return rooms.where((room) {
-      final matchesFilter = switch (_filter) {
+      final matchesFilter = switch (activeFilter) {
         RoomFilter.semua => true,
         RoomFilter.terisi => room.status == RoomStatus.terisi,
         RoomFilter.kosong => room.status == RoomStatus.kosong,
@@ -136,29 +153,26 @@ class RoomManagementController extends ChangeNotifier {
   }
 
   void setFilter(RoomFilter nextFilter) {
-    if (_filter == nextFilter) return;
-    _filter = nextFilter;
-    notifyListeners();
+    if (filterRx.value == nextFilter) return;
+    filterRx.value = nextFilter;
   }
 
   void setSearchQuery(String query) {
-    if (_searchQuery == query) return;
-    _searchQuery = query;
-    notifyListeners();
+    if (searchQueryRx.value == query) return;
+    searchQueryRx.value = query;
   }
 
   Future<void> loadIfEmpty() async {
     if (rooms.isNotEmpty) {
-      _hasLoadedOnce = true;
+      hasLoadedOnceRx.value = true;
       return;
     }
-    await refresh();
+    await refreshData();
   }
 
-  Future<void> refresh() async {
+  Future<void> refreshData() async {
     await _store.load();
-    _hasLoadedOnce = true;
-    notifyListeners();
+    hasLoadedOnceRx.value = true;
   }
 
   /// Mengosongkan kamar terisi melalui `PUT api/tenants.php?id={tenant_id}`
@@ -172,8 +186,7 @@ class RoomManagementController extends ChangeNotifier {
       throw Exception('Kamar ini tidak memiliki penghuni aktif.');
     }
 
-    _isVacating = true;
-    notifyListeners();
+    isVacatingRx.value = true;
 
     try {
       final now = DateTime.now();
@@ -198,8 +211,7 @@ class RoomManagementController extends ChangeNotifier {
         id: tenant.id.toString(),
       );
     } finally {
-      _isVacating = false;
-      notifyListeners();
+      isVacatingRx.value = false;
     }
   }
 
@@ -208,18 +220,5 @@ class RoomManagementController extends ChangeNotifier {
       'id': record.id,
       ...record.data,
     };
-  }
-
-  void _onStoreChanged() {
-    if (!_store.loading) {
-      _hasLoadedOnce = true;
-    }
-    notifyListeners();
-  }
-
-  @override
-  void dispose() {
-    _store.removeListener(_onStoreChanged);
-    super.dispose();
   }
 }

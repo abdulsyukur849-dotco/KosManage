@@ -1,6 +1,7 @@
 // lib/features/more/pages/more_page.dart
 
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 import '../../../app/routes/app_routes.dart';
 import '../../../app/theme/app_colors.dart';
@@ -31,9 +32,7 @@ class MorePage extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: AppColors.backgroundCream,
-      body: ListenableBuilder(
-        listenable: store,
-        builder: (context, _) {
+      body: Obx(() {
           final liveNotificationCount = store.unpaid.length +
               store
                   .items(RecordKind.complaint)
@@ -51,7 +50,12 @@ class MorePage extends StatelessWidget {
                 SafeArea(
                   bottom: false,
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      14,
+                      16,
+                      96 + MediaQuery.paddingOf(context).bottom,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -157,8 +161,7 @@ class MorePage extends StatelessWidget {
               ],
             ),
           );
-        },
-      ),
+        }),
     );
   }
 

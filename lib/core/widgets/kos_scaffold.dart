@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../app/theme/app_colors.dart';
 import '../../app/theme/app_text_styles.dart';
+import '../../app/theme/app_theme.dart';
 import '../constants/app_assets.dart';
 
 /// Kerangka halaman bersama bergaya KosManage Figma (header gradien `#176B5B`
@@ -41,8 +43,10 @@ class KosScaffold extends StatelessWidget {
       child: child,
     );
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppTheme.lightStatusBarStyle,
+      child: Scaffold(
+        backgroundColor: AppColors.background,
       body: Stack(
         children: [
           Positioned(
@@ -114,7 +118,7 @@ class KosScaffold extends StatelessWidget {
                             style: AppTextStyles.appBarBrand,
                           ),
                           const Spacer(),
-                          if (actions != null) ...actions!,
+                          ...?actions,
                         ],
                       ),
                       const SizedBox(height: 16),
@@ -150,7 +154,8 @@ class KosScaffold extends StatelessWidget {
           ),
         ],
       ),
-      floatingActionButton: floatingActionButton,
+        floatingActionButton: floatingActionButton,
+      ),
     );
   }
 }

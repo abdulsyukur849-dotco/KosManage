@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_text_styles.dart';
@@ -32,11 +33,16 @@ class DetailKamarPage extends StatefulWidget {
 
 class _DetailKamarPageState extends State<DetailKamarPage> {
   late final RoomManagementController _controller;
+  late final String _controllerTag;
 
   @override
   void initState() {
     super.initState();
-    _controller = RoomManagementController();
+    _controllerTag = 'room-detail-${identityHashCode(this)}';
+    _controller = Get.put<RoomManagementController>(
+      RoomManagementController(),
+      tag: _controllerTag,
+    );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _controller.loadIfEmpty();
@@ -45,7 +51,9 @@ class _DetailKamarPageState extends State<DetailKamarPage> {
 
   @override
   void dispose() {
-    _controller.dispose();
+    if (Get.isRegistered<RoomManagementController>(tag: _controllerTag)) {
+      Get.delete<RoomManagementController>(tag: _controllerTag);
+    }
     super.dispose();
   }
 
@@ -65,9 +73,7 @@ class _DetailKamarPageState extends State<DetailKamarPage> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: ListenableBuilder(
-        listenable: _controller,
-        builder: (context, _) {
+      body: Obx(() {
           final detail = resolvedId == null
               ? null
               : _controller.roomDetailById(resolvedId);
@@ -115,7 +121,7 @@ class _DetailKamarPageState extends State<DetailKamarPage> {
                       child: RefreshIndicator(
                         color: AppColors.primary,
                         backgroundColor: AppColors.surface,
-                        onRefresh: _controller.refresh,
+                        onRefresh: _controller.refreshData,
                         child: _buildMainContent(
                           detail: detail,
                           isOccupiedLayout: isOccupiedLayout,
@@ -132,8 +138,7 @@ class _DetailKamarPageState extends State<DetailKamarPage> {
               ),
             ],
           );
-        },
-      ),
+        }),
     );
   }
 
@@ -352,7 +357,7 @@ class _DetailKamarPageState extends State<DetailKamarPage> {
                         ),
                       ),
                       child: Text(
-                        facility,
+                        _displayFacilityLabel(facility),
                         style: AppTextStyles.custom(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
@@ -549,8 +554,17 @@ class _DetailKamarPageState extends State<DetailKamarPage> {
     );
   }
 
+  String _displayFacilityLabel(String facility) {
+    final trimmed = facility.trim();
+    if (trimmed.toLowerCase() == 'kamar mandi') {
+      return 'Kamar mandi dalam';
+    }
+    return trimmed;
+  }
+
   Widget _buildFacilityTile(String facility) {
-    final normalized = facility.trim().toLowerCase();
+    final displayLabel = _displayFacilityLabel(facility);
+    final normalized = displayLabel.toLowerCase();
 
     Widget iconWidget;
     if (normalized.contains('kasur') || normalized.contains('bed')) {
@@ -596,8 +610,8 @@ class _DetailKamarPageState extends State<DetailKamarPage> {
     }
 
     return Container(
-      width: 68,
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+      constraints: const BoxConstraints(minWidth: 72, maxWidth: 118),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
       decoration: BoxDecoration(
         color: AppColors.iconSurface,
         borderRadius: BorderRadius.circular(AppRadius.chip),
@@ -608,8 +622,8 @@ class _DetailKamarPageState extends State<DetailKamarPage> {
           iconWidget,
           const SizedBox(height: 6),
           Text(
-            facility,
-            maxLines: 1,
+            displayLabel,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: AppTextStyles.micro.copyWith(

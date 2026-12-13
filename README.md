@@ -19,13 +19,23 @@ Aplikasi manajemen kos berbasis **Flutter** beserta backend **REST API PHP & MyS
 
 ## Fitur Utama
 
-- **Autentikasi (`Login` & `Daftar Akun`)**: verifikasi email & kata sandi dengan hash bcrypt serta isolasi data per pemilik (`owner_id`).
-- **Beranda (`Dashboard`)**: ringkasan saldo bersih bulanan, pemasukan, pengeluaran, grafik okupansi kamar, daftar tagihan belum lunas, aktivitas terbaru, dan pintasan aksi cepat.
-- **Manajemen Kamar & Detail Kamar**: pencarian, filter status (`Semua`, `Terisi`, `Kosong`), tampilan detail otomatis untuk kamar terisi vs kosong, edit kamar, kosongkan kamar, dan hapus kamar.
-- **Manajemen Penghuni**: daftar penghuni aktif/keluar, pencarian, tambah penghuni baru dengan **pembayaran awal bulan pertama otomatis tercatat sebagai pendapatan**, keluarkan penghuni, dan hapus penghuni.
-- **Keuangan**: ringkasan pemasukan & pengeluaran per periode, saldo bersih, riwayat pemasukan/tagihan, riwayat pengeluaran, laporan keuangan, dan grafik tren 6 bulan terakhir.
+- **Autentikasi (`Login` & `Daftar Akun`)**: verifikasi email & kata sandi dengan hash bcrypt, alur pendaftaran akun yang kembali ke halaman Login, serta isolasi data per pemilik (`owner_id`).
+- **Beranda (`Dashboard`)**: ringkasan saldo bersih bulanan, pemasukan, pengeluaran, grafik okupansi kamar, daftar tagihan belum lunas, aktivitas terbaru, pusat notifikasi, dan pintasan aksi cepat.
+- **Manajemen Kamar & Detail Kamar**: pencarian, filter status (`Semua`, `Terisi`, `Kosong`), tampilan detail adaptif untuk kamar terisi vs kosong, edit kamar, kosongkan kamar, dan hapus kamar.
+- **Manajemen Penghuni**: daftar penghuni aktif/keluar, pencarian, tambah penghuni baru dengan **pembayaran awal bulan pertama otomatis tercatat sebagai pendapatan**, pintasan durasi sewa (`+1/+3/+6 Bulan`, `+1 Tahun`), keluarkan penghuni, dan hapus penghuni.
+- **Keuangan, Tagihan & Pengeluaran**:
+  - Ringkasan pemasukan & pengeluaran per periode, saldo bersih, grafik tren 6 bulan, laporan keuangan (termasuk total nominal Rupiah piutang), dan FAB `+ Transaksi`.
+  - **Daftar Tagihan**: pencarian, filter status (`Semua`, `Belum Bayar`, `Lunas`, `Terlambat`), auto-fill nominal sewa kamar, **Generate Tagihan Bulanan Massal (`Buat Massal`)** anti-duplikat, serta **Kirim Pengingat & Kwitansi via WhatsApp** (`url_launcher`) dengan fallback salin pesan.
+  - **Riwayat Pengeluaran**: pencarian dan filter kategori (`Semua`, `Utilitas`, `Perawatan`, `Kebersihan`, `Lainnya`).
 - **Keluhan Penghuni & Pengaturan (`Lainnya`)**: manajemen status keluhan (`Menunggu`, `Diproses`, `Selesai`), profil pengelola, notifikasi, dan logout.
-- **Custom Form Controls**: kalender date picker custom berbahasa Indonesia, option picker bottom sheet dengan pencarian, serta choice pill group.
+- **Komponen UI/UX Custom**: kalender date picker berbahasa Indonesia, option picker bottom sheet dengan pencarian, choice pill group, prefix `Rp` permanen pada input nominal, dan notifikasi melayang custom di bagian atas layar (`KosToast`).
+
+## Teknologi & Arsitektur
+
+- **Framework**: Flutter (Dart)
+- **State Management & Routing**: **GetX** (`GetMaterialApp`, `GetPage`, `GetxController`, variabel reaktif `.obs`, `Obx`, dan `ever`)
+- **Model & Serialisasi**: Model class terketik (`RoomModel`, `TenantModel`, `PaymentModel`, `ExpenseModel`, `ComplaintModel`, `AuthSessionModel`) lengkap dengan `fromJson()` dan `toJson()`
+- **Jaringan & Integrasi**: `http` (REST API PHP + MySQL PDO) dan `url_launcher` (integrasi WhatsApp `wa.me`)
 
 ## Cara Menjalankan Backend (`backend/kosmanage_api`)
 

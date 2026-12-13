@@ -1,39 +1,36 @@
-import 'package:flutter/foundation.dart';
+import 'package:get/get.dart';
 
 import '../models/auth_session_model.dart';
 import '../services/auth_service.dart';
 
-/// Controller state untuk halaman Daftar Akun (Register).
-class RegisterController extends ChangeNotifier {
+/// Controller state berbasis GetX untuk halaman Daftar Akun (Register).
+class RegisterController extends GetxController {
   final AuthService _authService;
 
   RegisterController({AuthService? authService})
       : _authService = authService ?? AuthService.instance;
 
-  bool _isLoading = false;
-  bool _obscurePassword = true;
-  bool _obscureConfirmPassword = true;
-  String? _errorMessage;
+  final RxBool isLoadingRx = false.obs;
+  final RxBool obscurePasswordRx = true.obs;
+  final RxBool obscureConfirmPasswordRx = true.obs;
+  final RxnString errorMessageRx = RxnString();
 
-  bool get isLoading => _isLoading;
-  bool get obscurePassword => _obscurePassword;
-  bool get obscureConfirmPassword => _obscureConfirmPassword;
-  String? get errorMessage => _errorMessage;
+  bool get isLoading => isLoadingRx.value;
+  bool get obscurePassword => obscurePasswordRx.value;
+  bool get obscureConfirmPassword => obscureConfirmPasswordRx.value;
+  String? get errorMessage => errorMessageRx.value;
 
   void togglePasswordVisibility() {
-    _obscurePassword = !_obscurePassword;
-    notifyListeners();
+    obscurePasswordRx.toggle();
   }
 
   void toggleConfirmPasswordVisibility() {
-    _obscureConfirmPassword = !_obscureConfirmPassword;
-    notifyListeners();
+    obscureConfirmPasswordRx.toggle();
   }
 
   void clearError() {
-    if (_errorMessage == null) return;
-    _errorMessage = null;
-    notifyListeners();
+    if (errorMessageRx.value == null) return;
+    errorMessageRx.value = null;
   }
 
   Future<AuthSessionModel?> submitRegister({
@@ -41,11 +38,10 @@ class RegisterController extends ChangeNotifier {
     required String email,
     required String password,
   }) async {
-    if (_isLoading) return null;
+    if (isLoadingRx.value) return null;
 
-    _isLoading = true;
-    _errorMessage = null;
-    notifyListeners();
+    isLoadingRx.value = true;
+    errorMessageRx.value = null;
 
     try {
       final session = await _authService.register(
@@ -55,14 +51,13 @@ class RegisterController extends ChangeNotifier {
       );
       return session;
     } catch (exception) {
-      _errorMessage = exception
+      errorMessageRx.value = exception
           .toString()
           .replaceFirst('Exception: ', '')
           .replaceFirst('FormatException: ', '');
       return null;
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      isLoadingRx.value = false;
     }
   }
 }

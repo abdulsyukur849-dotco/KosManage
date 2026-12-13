@@ -38,6 +38,19 @@ class ExpenseModel {
     );
   }
 
+  /// Representasi JSON standar dari model pengeluaran (`Model -> JSON`).
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'owner_id': ownerId,
+      'category': category.trim(),
+      'description': description.trim(),
+      'amount': amount,
+      'expense_date': expenseDate.trim(),
+      if (createdAt != null) 'created_at': createdAt,
+    };
+  }
+
   /// Payload JSON sesuai kontrak `POST` dan `PUT api/expenses.php`.
   Map<String, dynamic> toApiPayload({required int ownerId}) {
     return {

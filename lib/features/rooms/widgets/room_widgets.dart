@@ -4,6 +4,7 @@ import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_text_styles.dart';
 import '../../../core/constants/app_assets.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/widgets/kos_form_controls.dart';
 import '../controllers/room_management_controller.dart';
 import '../models/room_model.dart';
 
@@ -270,34 +271,12 @@ class RoomFilterTabs extends StatelessWidget {
         return Expanded(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOut,
+            child: KosFilterPill(
+              label: filter.label,
+              isActive: isActive,
               height: 36,
-              decoration: BoxDecoration(
-                color:
-                    isActive ? AppColors.primaryAccent : Colors.transparent,
-                borderRadius: BorderRadius.circular(AppRadius.filterPill),
-                boxShadow: isActive ? AppShadows.roomCard : const [],
-              ),
-              child: Material(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(AppRadius.filterPill),
-                child: InkWell(
-                  onTap: () => onSelected(filter),
-                  borderRadius: BorderRadius.circular(AppRadius.filterPill),
-                  child: Center(
-                    child: Text(
-                      filter.label,
-                      style: AppTextStyles.button.copyWith(
-                        color: isActive
-                            ? AppColors.surface
-                            : AppColors.textFilterInactive,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+              fontSize: 14,
+              onTap: () => onSelected(filter),
             ),
           ),
         );
@@ -318,6 +297,13 @@ class RoomListCard extends StatelessWidget {
     this.occupantName,
     required this.onTap,
   });
+
+  String _formatRoomLabel(String roomNumber) {
+    final trimmed = roomNumber.trim();
+    if (trimmed.isEmpty) return 'Kamar';
+    if (trimmed.toLowerCase().startsWith('kamar')) return trimmed;
+    return 'Kamar $trimmed';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -362,7 +348,7 @@ class RoomListCard extends StatelessWidget {
                         children: [
                           Flexible(
                             child: Text(
-                              room.roomNumber,
+                              _formatRoomLabel(room.roomNumber),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyles.sectionTitle,

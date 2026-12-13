@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:get/get.dart';
 
 import '../../../core/controllers/app_controller.dart';
 import '../../../core/models/app_record.dart';
@@ -9,27 +9,53 @@ import '../../rooms/models/room_model.dart';
 import '../../tenants/models/tenant_model.dart';
 import '../models/dashboard_summary_model.dart';
 
-/// Controller Dashboard yang menyinkronkan data real-time dari `AppController`
-/// (5 endpoint PHP `kosmanage_api`) ke model terketik [DashboardSummaryModel].
-class DashboardController extends ChangeNotifier {
+/// Controller Dashboard berbasis GetX yang menyinkronkan data real-time dari
+/// [AppController] (5 endpoint PHP `kosmanage_api`) ke [DashboardSummaryModel].
+class DashboardController extends GetxController {
   final AppController _store;
 
-  DateTime _selectedPeriod;
-  bool _hasLoadedOnce = false;
+  final RxInt currentIndexRx;
+  final Rx<DateTime> selectedPeriodRx;
+  final RxBool hasLoadedOnceRx = false.obs;
 
-  DashboardController({AppController? store})
-      : _store = store ?? AppController.instance,
-        _selectedPeriod = DateTime(DateTime.now().year, DateTime.now().month, 1) {
-    _store.addListener(_onStoreChanged);
+  Worker? _loadingWorker;
+
+  DashboardController({
+    AppController? store,
+    int initialIndex = 0,
+  })  : _store = store ?? AppController.instance,
+        currentIndexRx = initialIndex.obs,
+        selectedPeriodRx =
+            DateTime(DateTime.now().year, DateTime.now().month, 1).obs;
+
+  @override
+  void onInit() {
+    super.onInit();
+    _loadingWorker = ever<bool>(_store.isLoading, (loading) {
+      if (!loading) {
+        hasLoadedOnceRx.value = true;
+      }
+    });
   }
 
-  DateTime get selectedPeriod => _selectedPeriod;
+  @override
+  void onClose() {
+    _loadingWorker?.dispose();
+    super.onClose();
+  }
+
+  int get currentIndex => currentIndexRx.value;
+
+  DateTime get selectedPeriod => selectedPeriodRx.value;
 
   bool get isLoading => _store.loading;
 
   /// Menampilkan skeleton hanya saat pemuatan awal ketika data masih kosong.
   bool get showSkeleton =>
-      _store.loading && !_hasLoadedOnce && rooms.isEmpty && payments.isEmpty;
+      _store.loading &&
+      !hasLoadedOnceRx.value &&
+      rooms.isEmpty &&
+      payments.isEmpty;
 
   String? get error => _store.error;
 
@@ -67,7 +93,7 @@ class DashboardController extends ChangeNotifier {
       payments: payments,
       expenses: expenses,
       complaints: complaints,
-      period: _selectedPeriod,
+      period: selectedPeriod,
     );
   }
 
@@ -84,7 +110,7 @@ class DashboardController extends ChangeNotifier {
     final now = DateTime.now();
     final set = <DateTime>{
       for (var i = 0; i < 6; i++) DateTime(now.year, now.month - i, 1),
-      _selectedPeriod,
+      selectedPeriod,
     };
 
     for (final p in payments) {
@@ -104,23 +130,25 @@ class DashboardController extends ChangeNotifier {
     return list;
   }
 
-  Future<void> loadInitial() async {
-    await _store.load();
-    _hasLoadedOnce = true;
-    notifyListeners();
+  void switchTab(int index) {
+    if (currentIndexRx.value == index) return;
+    currentIndexRx.value = index;
   }
 
-  Future<void> refresh() async {
+  Future<void> loadInitial() async {
     await _store.load();
-    _hasLoadedOnce = true;
-    notifyListeners();
+    hasLoadedOnceRx.value = true;
+  }
+
+  Future<void> refreshData() async {
+    await _store.load();
+    hasLoadedOnceRx.value = true;
   }
 
   void selectPeriod(DateTime period) {
     final normalized = DateTime(period.year, period.month, 1);
-    if (_selectedPeriod == normalized) return;
-    _selectedPeriod = normalized;
-    notifyListeners();
+    if (selectedPeriodRx.value == normalized) return;
+    selectedPeriodRx.value = normalized;
   }
 
   Map<String, dynamic> _toMap(AppRecord record) {
@@ -128,18 +156,5 @@ class DashboardController extends ChangeNotifier {
       'id': record.id,
       ...record.data,
     };
-  }
-
-  void _onStoreChanged() {
-    if (!_store.loading) {
-      _hasLoadedOnce = true;
-    }
-    notifyListeners();
-  }
-
-  @override
-  void dispose() {
-    _store.removeListener(_onStoreChanged);
-    super.dispose();
   }
 }

@@ -58,6 +58,18 @@ class ComplaintModel {
     );
   }
 
+  /// Representasi JSON standar dari model keluhan (`Model -> JSON`).
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'tenant_id': tenantId,
+      'title': title.trim(),
+      'description': description.trim(),
+      'status': status.apiValue,
+      if (createdAt != null) 'created_at': createdAt,
+    };
+  }
+
   /// Payload JSON sesuai kontrak `POST` dan `PUT api/complaints.php`.
   Map<String, dynamic> toApiPayload({required int ownerId}) {
     return {

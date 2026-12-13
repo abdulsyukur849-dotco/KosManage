@@ -76,6 +76,19 @@ class RoomModel {
     );
   }
 
+  /// Representasi JSON standar dari model kamar (`Model -> JSON`).
+  Map<String, dynamic> toJson() {
+    final trimmedFacilities = facilities?.trim() ?? '';
+    return {
+      'id': id,
+      'room_number': roomNumber.trim(),
+      'monthly_price': monthlyPrice,
+      'facilities': trimmedFacilities.isEmpty ? null : trimmedFacilities,
+      'status': status.apiValue,
+      if (createdAt != null) 'created_at': createdAt,
+    };
+  }
+
   /// Payload JSON sesuai kontrak `POST` dan `PUT api/rooms.php`.
   Map<String, dynamic> toApiPayload({required int ownerId}) {
     final trimmedFacilities = facilities?.trim() ?? '';

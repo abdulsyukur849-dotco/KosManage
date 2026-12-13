@@ -1,12 +1,14 @@
 // lib/features/auth/pages/register_page.dart
 
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 import '../../../app/routes/app_routes.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_text_styles.dart';
 import '../../../core/constants/app_assets.dart';
 import '../../../core/utils/validators.dart';
+import '../../../core/widgets/kos_toast.dart';
 import '../controllers/register_controller.dart';
 
 /// Halaman Daftar Akun (`Register`) yang seragam penuh dengan halaman `Login`
@@ -25,9 +27,18 @@ class _RegisterPageState extends State<RegisterPage> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
-  final _registerController = RegisterController();
+  late final RegisterController _registerController;
 
   static const Color _inputIconColor = Color(0xFF6B7873);
+
+  @override
+  void initState() {
+    super.initState();
+    if (Get.isRegistered<RegisterController>()) {
+      Get.delete<RegisterController>(force: true);
+    }
+    _registerController = Get.put<RegisterController>(RegisterController());
+  }
 
   @override
   void dispose() {
@@ -35,7 +46,9 @@ class _RegisterPageState extends State<RegisterPage> {
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
-    _registerController.dispose();
+    if (Get.isRegistered<RegisterController>()) {
+      Get.delete<RegisterController>();
+    }
     super.dispose();
   }
 
@@ -43,9 +56,7 @@ class _RegisterPageState extends State<RegisterPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      body: ListenableBuilder(
-        listenable: _registerController,
-        builder: (context, _) {
+      body: Obx(() {
           return Container(
             decoration: const BoxDecoration(
               gradient: AppColors.loginBackgroundGradient,
@@ -297,8 +308,7 @@ class _RegisterPageState extends State<RegisterPage> {
               ],
             ),
           );
-        },
-      ),
+        }),
     );
   }
 
@@ -594,16 +604,22 @@ class _RegisterPageState extends State<RegisterPage> {
 
     if (!mounted || session == null) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Selamat datang, ${session.name}! Akun berhasil dibuat.'),
-      ),
+    KosToast.show(
+      context,
+      title: 'Pendaftaran Berhasil',
+      message:
+          'Akun berhasil dibuat! Silakan masuk menggunakan email dan kata sandi Anda.',
+      type: KosToastType.success,
     );
 
-    Navigator.pushNamedAndRemoveUntil(
-      context,
-      AppRoutes.dashboard,
-      (_) => false,
-    );
+    if (Navigator.canPop(context)) {
+      Navigator.pop(context);
+    } else {
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        AppRoutes.login,
+        (_) => false,
+      );
+    }
   }
 }

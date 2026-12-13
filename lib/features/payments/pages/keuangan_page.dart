@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 import '../../../app/theme/app_colors.dart';
 import '../../../app/theme/app_text_styles.dart';
@@ -9,6 +10,7 @@ import '../../../core/controllers/feature_controller.dart';
 import '../../../core/models/app_record.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/feature_pages.dart';
+import '../../../core/widgets/kos_toast.dart';
 import '../../dashboard/widgets/dashboard_cards.dart';
 import '../../rooms/widgets/room_widgets.dart';
 import '../controllers/finance_controller.dart';
@@ -33,11 +35,21 @@ class KeuanganPage extends StatefulWidget {
 
 class _KeuanganPageState extends State<KeuanganPage> {
   late final FinanceController _controller;
+  String? _controllerTag;
 
   @override
   void initState() {
     super.initState();
-    _controller = FinanceController();
+    _controllerTag = widget.showBackButton
+        ? 'finance-standalone-${identityHashCode(this)}'
+        : null;
+    if (Get.isRegistered<FinanceController>(tag: _controllerTag)) {
+      Get.delete<FinanceController>(tag: _controllerTag, force: true);
+    }
+    _controller = Get.put<FinanceController>(
+      FinanceController(),
+      tag: _controllerTag,
+    );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _controller.loadIfEmpty();
@@ -46,7 +58,9 @@ class _KeuanganPageState extends State<KeuanganPage> {
 
   @override
   void dispose() {
-    _controller.dispose();
+    if (Get.isRegistered<FinanceController>(tag: _controllerTag)) {
+      Get.delete<FinanceController>(tag: _controllerTag);
+    }
     super.dispose();
   }
 
@@ -54,9 +68,7 @@ class _KeuanganPageState extends State<KeuanganPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.backgroundCream,
-      body: ListenableBuilder(
-        listenable: _controller,
-        builder: (context, _) {
+      body: Obx(() {
           return Container(
             decoration: const BoxDecoration(
               gradient: AppColors.mainScreenGradient,
@@ -67,50 +79,64 @@ class _KeuanganPageState extends State<KeuanganPage> {
                 _buildBackgroundMotifs(),
                 SafeArea(
                   bottom: false,
-                  child: RefreshIndicator(
-                    color: AppColors.primary,
-                    backgroundColor: AppColors.surface,
-                    onRefresh: _controller.refresh,
-                    child: SingleChildScrollView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          RoomScreenTopBar(
-                            showBackButton: widget.showBackButton,
-                            notificationCount: _controller.notificationCount,
-                            onNotificationTap: widget.onNotificationTap ??
-                                _showDefaultNotificationInfo,
-                            onProfileTap: widget.onProfileTap,
+                  child: Stack(
+                    children: [
+                      RefreshIndicator(
+                        color: AppColors.primary,
+                        backgroundColor: AppColors.surface,
+                        onRefresh: _controller.refreshData,
+                        child: SingleChildScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: EdgeInsets.fromLTRB(
+                            16,
+                            14,
+                            16,
+                            96 + MediaQuery.paddingOf(context).bottom,
                           ),
-                          const SizedBox(height: 16),
-                          _buildTitleAndPeriod(),
-                          const SizedBox(height: 16),
-                          if (_controller.error != null) ...[
-                            DashboardErrorBanner(
-                              message: _controller.error!,
-                              onRetry: _controller.refresh,
-                            ),
-                            const SizedBox(height: 14),
-                          ],
-                          _buildIncomeExpenseRow(),
-                          const SizedBox(height: 14),
-                          _buildNetBalanceCard(),
-                          const SizedBox(height: 16),
-                          _buildFinanceMenuCard(),
-                          const SizedBox(height: 16),
-                          _buildTrendChartCard(),
-                        ],
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              RoomScreenTopBar(
+                                showBackButton: widget.showBackButton,
+                                notificationCount:
+                                    _controller.notificationCount,
+                                onNotificationTap: widget.onNotificationTap ??
+                                    _showDefaultNotificationInfo,
+                                onProfileTap: widget.onProfileTap,
+                              ),
+                              const SizedBox(height: 16),
+                              _buildTitleAndPeriod(),
+                              const SizedBox(height: 16),
+                              if (_controller.error != null) ...[
+                                DashboardErrorBanner(
+                                  message: _controller.error!,
+                                  onRetry: _controller.refreshData,
+                                ),
+                                const SizedBox(height: 14),
+                              ],
+                              _buildIncomeExpenseRow(),
+                              const SizedBox(height: 14),
+                              _buildNetBalanceCard(),
+                              const SizedBox(height: 16),
+                              _buildFinanceMenuCard(),
+                              const SizedBox(height: 16),
+                              _buildTrendChartCard(),
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
+                      Positioned(
+                        right: 16,
+                        bottom: 16,
+                        child: _buildAddTransactionButton(),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
           );
-        },
-      ),
+        }),
     );
   }
 
@@ -544,6 +570,150 @@ class _KeuanganPageState extends State<KeuanganPage> {
     );
   }
 
+  Widget _buildAddTransactionButton() {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: AppColors.primaryAccent,
+        borderRadius: BorderRadius.circular(AppRadius.fab),
+        boxShadow: AppShadows.fab,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppRadius.fab),
+        child: InkWell(
+          onTap: _showQuickTransactionSheet,
+          borderRadius: BorderRadius.circular(AppRadius.fab),
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.add_rounded,
+                  size: 18,
+                  color: AppColors.surface,
+                ),
+                SizedBox(width: 6),
+                Text(
+                  'Transaksi',
+                  style: TextStyle(
+                    fontFamily: AppTextStyles.fontFamily,
+                    fontFamilyFallback: AppTextStyles.fontFamilyFallback,
+                    fontSize: 13.2,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.surface,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showQuickTransactionSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(24),
+        ),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Tambah Transaksi',
+                            style: AppTextStyles.cardTitle,
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Pilih jenis pencatatan keuangan',
+                            style: AppTextStyles.caption,
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(sheetContext),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _QuickTransactionOption(
+                  icon: Icons.receipt_long_outlined,
+                  iconBg: AppColors.statusOccupiedBg,
+                  iconColor: AppColors.primary,
+                  title: 'Tambah Tagihan',
+                  subtitle: 'Buat tagihan sewa untuk penghuni kos',
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const FeatureFormPage(
+                          controller: FeatureController(RecordKind.payment),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
+                _QuickTransactionOption(
+                  icon: Icons.payments_outlined,
+                  iconBg: AppColors.statusMaintenanceBg,
+                  iconColor: const Color(0xFFE87423),
+                  title: 'Catat Pengeluaran',
+                  subtitle: 'Catat biaya operasional atau perawatan kos',
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const FeatureFormPage(
+                          controller: FeatureController(RecordKind.expense),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _openIncomeHistory() {
     Navigator.push(
       context,
@@ -621,7 +791,8 @@ class _KeuanganPageState extends State<KeuanganPage> {
                 const Divider(height: 1),
                 _ReportRow(
                   label: 'Tagihan Belum Lunas (Total)',
-                  value: '${_controller.unpaidCountTotal} tagihan',
+                  value:
+                      '${_controller.unpaidCountTotal} tagihan (${rupiahCompact(_controller.unpaidAmountTotal)})',
                   valueColor: AppColors.statusEmptyText,
                 ),
                 const SizedBox(height: 18),
@@ -661,7 +832,7 @@ class _KeuanganPageState extends State<KeuanganPage> {
                           );
                         },
                         icon: const Icon(Icons.add_rounded, size: 18),
-                        label: const Text('+ Tagihan'),
+                        label: const Text('Tagihan'),
                       ),
                     ),
                   ],
@@ -755,14 +926,13 @@ class _KeuanganPageState extends State<KeuanganPage> {
 
   void _showDefaultNotificationInfo() {
     final count = _controller.notificationCount;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          count > 0
-              ? 'Terdapat $count notifikasi tagihan/keluhan aktif.'
-              : 'Tidak ada notifikasi baru saat ini.',
-        ),
-      ),
+    KosToast.show(
+      context,
+      title: 'Notifikasi',
+      message: count > 0
+          ? 'Terdapat $count notifikasi tagihan/keluhan aktif.'
+          : 'Tidak ada notifikasi baru saat ini.',
+      type: KosToastType.info,
     );
   }
 }
@@ -1020,14 +1190,96 @@ class _ReportRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          Text(
-            value,
-            style: AppTextStyles.bodySemiBold.copyWith(
-              color: valueColor,
-              fontWeight: bold ? FontWeight.w700 : FontWeight.w600,
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: AppTextStyles.bodySemiBold.copyWith(
+                color: valueColor,
+                fontWeight: bold ? FontWeight.w700 : FontWeight.w600,
+              ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _QuickTransactionOption extends StatelessWidget {
+  final IconData icon;
+  final Color iconBg;
+  final Color iconColor;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _QuickTransactionOption({
+    required this.icon,
+    required this.iconBg,
+    required this.iconColor,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surfaceWarm,
+        borderRadius: BorderRadius.circular(AppRadius.roomCard),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppRadius.roomCard),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppRadius.roomCard),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            child: Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: iconBg,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon, color: iconColor, size: 22),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: AppTextStyles.cardTitle.copyWith(
+                          color: AppColors.textHeading,
+                          fontSize: 15,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: AppTextStyles.caption,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: AppColors.textSearchHint,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
