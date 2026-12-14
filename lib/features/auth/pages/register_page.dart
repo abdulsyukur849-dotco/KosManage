@@ -54,8 +54,10 @@ class _RegisterPageState extends State<RegisterPage> {
 
   @override
   Widget build(BuildContext context) {
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+
     return Scaffold(
-      resizeToAvoidBottomInset: true,
+      resizeToAvoidBottomInset: false,
       body: Obx(() {
           return Container(
             decoration: const BoxDecoration(
@@ -70,9 +72,11 @@ class _RegisterPageState extends State<RegisterPage> {
                     children: [
                       Center(
                         child: SingleChildScrollView(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 24,
-                            vertical: 24,
+                          padding: EdgeInsets.fromLTRB(
+                            24,
+                            24,
+                            24,
+                            24 + keyboardInset,
                           ),
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 400),

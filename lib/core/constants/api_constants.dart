@@ -43,10 +43,12 @@ abstract final class ApiConstants {
   static const String localWifiBaseUrl = 'http://$localWifiHost$apiPath';
   static const String adbReverseBaseUrl = 'http://$adbReverseHost$apiPath';
 
+  /// Default mengarah ke `adbReverse` (`http://127.0.0.1/kosmanage_api/api`)
+  /// untuk perangkat fisik Android via USB (`adb reverse tcp:80 tcp:80`).
   /// Ganti ke `ApiEnvironment.production` setelah `productionBaseUrl` diisi
   /// URL hosting online Anda.
   static const ApiEnvironment defaultEnvironment =
-      ApiEnvironment.androidEmulator;
+      ApiEnvironment.adbReverse;
 
   // ---------------------------------------------------------------------------
   // Nama Endpoint REST API (`kosmanage_api/api/`)

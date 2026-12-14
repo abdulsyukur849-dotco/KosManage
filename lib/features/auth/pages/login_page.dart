@@ -46,184 +46,212 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+
     return Scaffold(
-      resizeToAvoidBottomInset: true,
-      body: Obx(() {
-          return Container(
-            decoration: const BoxDecoration(
-              gradient: AppColors.loginBackgroundGradient,
-            ),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                _buildBackgroundMotifs(),
-                SafeArea(
-                  child: Center(
-                    child: SingleChildScrollView(
+      resizeToAvoidBottomInset: false,
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: AppColors.loginBackgroundGradient,
+        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            _buildBackgroundMotifs(),
+            SafeArea(
+              child: Padding(
+                padding: EdgeInsets.only(bottom: keyboardInset),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final isKeyboardOpen = keyboardInset > 0;
+
+                    return SingleChildScrollView(
+                      physics: isKeyboardOpen
+                          ? const ClampingScrollPhysics()
+                          : const NeverScrollableScrollPhysics(),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 24,
-                        vertical: 24,
+                        vertical: 16,
                       ),
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 400),
-                        child: Form(
-                          key: _formKey,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              const SizedBox(height: 28),
-                              _buildBrandHeader(),
-                              const SizedBox(height: 36),
-                              const Text(
-                                'Selamat datang kembali',
-                                textAlign: TextAlign.center,
-                                style: AppTextStyles.heading,
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                'Masuk untuk mengelola kos Anda',
-                                textAlign: TextAlign.center,
-                                style: AppTextStyles.body.copyWith(
-                                  color: AppColors.textSubtitleLogin,
-                                  letterSpacing: -0.42,
-                                ),
-                              ),
-                              const SizedBox(height: 30),
-                              if (_loginController.errorMessage != null) ...[
-                                _buildErrorBanner(
-                                  _loginController.errorMessage!,
-                                ),
-                                const SizedBox(height: 18),
-                              ],
-                              _buildFieldLabel('Email'),
-                              const SizedBox(height: 6),
-                              _buildStyledInput(
-                                controller: _emailController,
-                                hintText: 'nama@email.com',
-                                prefixIcon: Icons.mail_outline_rounded,
-                                keyboardType: TextInputType.emailAddress,
-                                textInputAction: TextInputAction.next,
-                                autofillHints: const [AutofillHints.email],
-                                enabled: !_loginController.isLoading,
-                                validator: Validators.email,
-                                onChanged: (_) =>
-                                    _loginController.clearError(),
-                              ),
-                              const SizedBox(height: 18),
-                              _buildFieldLabel('Kata Sandi'),
-                              const SizedBox(height: 6),
-                              _buildStyledInput(
-                                controller: _passwordController,
-                                hintText: 'Masukkan kata sandi',
-                                prefixIcon: Icons.lock_outline_rounded,
-                                obscureText:
-                                    _loginController.obscurePassword,
-                                textInputAction: TextInputAction.done,
-                                autofillHints: const [
-                                  AutofillHints.password,
-                                ],
-                                enabled: !_loginController.isLoading,
-                                validator: Validators.password,
-                                onChanged: (_) =>
-                                    _loginController.clearError(),
-                                onFieldSubmitted: (_) => _handleLogin(),
-                                suffixIcon: IconButton(
-                                  onPressed: _loginController.isLoading
-                                      ? null
-                                      : _loginController
-                                          .togglePasswordVisibility,
-                                  tooltip: _loginController.obscurePassword
-                                      ? 'Tampilkan kata sandi'
-                                      : 'Sembunyikan kata sandi',
-                                  icon: Icon(
-                                    _loginController.obscurePassword
-                                        ? Icons.visibility_outlined
-                                        : Icons.visibility_off_outlined,
-                                    size: 22,
-                                    color: _inputIconColor,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: InkWell(
-                                  onTap: _loginController.isLoading
-                                      ? null
-                                      : _showForgotPasswordDialog,
-                                  borderRadius: BorderRadius.circular(6),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 4,
-                                      vertical: 4,
+                        constraints: BoxConstraints(
+                          minHeight: (constraints.maxHeight - 32).clamp(
+                            0.0,
+                            double.infinity,
+                          ),
+                        ),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 400),
+                            child: Form(
+                              key: _formKey,
+                              child: Obx(
+                                () => Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    _buildBrandHeader(),
+                                    const SizedBox(height: 22),
+                                    const Text(
+                                      'Selamat datang kembali',
+                                      textAlign: TextAlign.center,
+                                      style: AppTextStyles.heading,
                                     ),
-                                    child: Text(
-                                      'Lupa kata sandi?',
-                                      style: AppTextStyles.custom(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.link,
-                                        letterSpacing: -0.39,
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      'Masuk untuk mengelola kos Anda',
+                                      textAlign: TextAlign.center,
+                                      style: AppTextStyles.body.copyWith(
+                                        color: AppColors.textSubtitleLogin,
+                                        letterSpacing: -0.42,
                                       ),
                                     ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 28),
-                              _buildLoginButton(),
-                              const SizedBox(height: 18),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text(
-                                    'Belum punya akun? ',
-                                    style: AppTextStyles.custom(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w400,
-                                      color: AppColors.textFooterLogin,
-                                      letterSpacing: -0.39,
-                                    ),
-                                  ),
-                                  InkWell(
-                                    onTap: _loginController.isLoading
-                                        ? null
-                                        : () {
-                                            Navigator.pushNamed(
-                                              context,
-                                              AppRoutes.register,
-                                            );
-                                          },
-                                    borderRadius: BorderRadius.circular(6),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 2,
-                                        vertical: 2,
+                                    const SizedBox(height: 24),
+                                    if (_loginController.errorMessage !=
+                                        null) ...[
+                                      _buildErrorBanner(
+                                        _loginController.errorMessage!,
                                       ),
-                                      child: Text(
-                                        'Daftar sekarang',
-                                        style: AppTextStyles.custom(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppColors.link,
-                                          letterSpacing: -0.39,
+                                      const SizedBox(height: 14),
+                                    ],
+                                    _buildFieldLabel('Email'),
+                                    const SizedBox(height: 6),
+                                    _buildStyledInput(
+                                      controller: _emailController,
+                                      hintText: 'nama@email.com',
+                                      prefixIcon: Icons.mail_outline_rounded,
+                                      keyboardType: TextInputType.emailAddress,
+                                      textInputAction: TextInputAction.next,
+                                      autofillHints: const [
+                                        AutofillHints.email,
+                                      ],
+                                      enabled: !_loginController.isLoading,
+                                      validator: Validators.email,
+                                      onChanged: (_) =>
+                                          _loginController.clearError(),
+                                    ),
+                                    const SizedBox(height: 14),
+                                    _buildFieldLabel('Kata Sandi'),
+                                    const SizedBox(height: 6),
+                                    _buildStyledInput(
+                                      controller: _passwordController,
+                                      hintText: 'Masukkan kata sandi',
+                                      prefixIcon: Icons.lock_outline_rounded,
+                                      obscureText:
+                                          _loginController.obscurePassword,
+                                      textInputAction: TextInputAction.done,
+                                      autofillHints: const [
+                                        AutofillHints.password,
+                                      ],
+                                      enabled: !_loginController.isLoading,
+                                      validator: Validators.password,
+                                      onChanged: (_) =>
+                                          _loginController.clearError(),
+                                      onFieldSubmitted: (_) => _handleLogin(),
+                                      suffixIcon: IconButton(
+                                        onPressed: _loginController.isLoading
+                                            ? null
+                                            : _loginController
+                                                .togglePasswordVisibility,
+                                        tooltip:
+                                            _loginController.obscurePassword
+                                                ? 'Tampilkan kata sandi'
+                                                : 'Sembunyikan kata sandi',
+                                        icon: Icon(
+                                          _loginController.obscurePassword
+                                              ? Icons.visibility_outlined
+                                              : Icons.visibility_off_outlined,
+                                          size: 22,
+                                          color: _inputIconColor,
                                         ),
                                       ),
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(height: 8),
+                                    Align(
+                                      alignment: Alignment.centerRight,
+                                      child: InkWell(
+                                        onTap: _loginController.isLoading
+                                            ? null
+                                            : _showForgotPasswordDialog,
+                                        borderRadius: BorderRadius.circular(6),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 4,
+                                            vertical: 4,
+                                          ),
+                                          child: Text(
+                                            'Lupa kata sandi?',
+                                            style: AppTextStyles.custom(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.link,
+                                              letterSpacing: -0.39,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 22),
+                                    _buildLoginButton(),
+                                    const SizedBox(height: 16),
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Text(
+                                          'Belum punya akun? ',
+                                          style: AppTextStyles.custom(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w400,
+                                            color: AppColors.textFooterLogin,
+                                            letterSpacing: -0.39,
+                                          ),
+                                        ),
+                                        InkWell(
+                                          onTap: _loginController.isLoading
+                                              ? null
+                                              : () {
+                                                  Navigator.pushNamed(
+                                                    context,
+                                                    AppRoutes.register,
+                                                  );
+                                                },
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 2,
+                                              vertical: 2,
+                                            ),
+                                            child: Text(
+                                              'Daftar sekarang',
+                                              style: AppTextStyles.custom(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w700,
+                                                color: AppColors.link,
+                                                letterSpacing: -0.39,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
                               ),
-                              const SizedBox(height: 16),
-                            ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
+                    );
+                  },
                 ),
-              ],
+              ),
             ),
-          );
-        }),
+          ],
+        ),
+      ),
     );
   }
 
@@ -293,11 +321,11 @@ class _LoginPageState extends State<LoginPage> {
       children: [
         Image.asset(
           AppAssets.logoGreen,
-          width: 109,
-          height: 135,
+          width: 96,
+          height: 118,
           fit: BoxFit.contain,
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         const Text(
           'KosManage',
           textAlign: TextAlign.center,

@@ -13,8 +13,8 @@ enum KosToastType {
   info,
 }
 
-/// Menampilkan notifikasi melayang custom bergaya KosManage di bagian **atas**
-/// layar (menggantikan `SnackBar` default Material di bawah layar).
+/// Menampilkan notifikasi melayang custom bergaya modern KosManage di bagian
+/// **atas** layar (menggantikan `SnackBar` default Material di bawah layar).
 abstract final class KosToast {
   static OverlayEntry? _activeEntry;
   static Timer? _dismissTimer;
@@ -61,7 +61,7 @@ abstract final class KosToast {
       builder: (overlayContext) {
         final topInset = MediaQuery.paddingOf(overlayContext).top;
         return Positioned(
-          top: topInset + 10,
+          top: topInset + 12,
           left: 16,
           right: 16,
           child: _KosTopToastBanner(
@@ -69,6 +69,7 @@ abstract final class KosToast {
             title: title ?? _defaultTitle(type),
             message: message,
             type: type,
+            duration: duration,
             actionLabel: actionLabel,
             onAction: onAction == null
                 ? null
@@ -184,6 +185,7 @@ class _KosTopToastBanner extends StatefulWidget {
   final String title;
   final String message;
   final KosToastType type;
+  final Duration duration;
   final String? actionLabel;
   final VoidCallback? onAction;
   final Future<void> Function() onDismiss;
@@ -194,6 +196,7 @@ class _KosTopToastBanner extends StatefulWidget {
     required this.title,
     required this.message,
     required this.type,
+    required this.duration,
     this.actionLabel,
     this.onAction,
     required this.onDismiss,
@@ -205,44 +208,63 @@ class _KosTopToastBanner extends StatefulWidget {
 }
 
 class _KosTopToastBannerState extends State<_KosTopToastBanner>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
+    with TickerProviderStateMixin {
+  late final AnimationController _enterController;
+  late final AnimationController _progressController;
   late final Animation<Offset> _slideAnimation;
   late final Animation<double> _fadeAnimation;
+  late final Animation<double> _scaleAnimation;
   final Key _dismissKey = UniqueKey();
   bool _dismissing = false;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
+    _enterController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 280),
+      duration: const Duration(milliseconds: 300),
       reverseDuration: const Duration(milliseconds: 200),
     );
     _slideAnimation = Tween<Offset>(
-      begin: const Offset(0, -1.1),
+      begin: const Offset(0, -1.15),
       end: Offset.zero,
     ).animate(
       CurvedAnimation(
-        parent: _controller,
+        parent: _enterController,
         curve: Curves.easeOutCubic,
         reverseCurve: Curves.easeInCubic,
       ),
     );
     _fadeAnimation = CurvedAnimation(
-      parent: _controller,
+      parent: _enterController,
       curve: Curves.easeOut,
       reverseCurve: Curves.easeIn,
     );
-    _controller.forward();
+    _scaleAnimation = Tween<double>(
+      begin: 0.94,
+      end: 1.0,
+    ).animate(
+      CurvedAnimation(
+        parent: _enterController,
+        curve: Curves.easeOutBack,
+        reverseCurve: Curves.easeIn,
+      ),
+    );
+
+    _progressController = AnimationController(
+      vsync: this,
+      duration: widget.duration,
+    );
+
+    _enterController.forward();
+    _progressController.reverse(from: 1.0);
   }
 
   Future<void> dismiss() async {
     if (_dismissing || !mounted) return;
     _dismissing = true;
     try {
-      await _controller.reverse();
+      await _enterController.reverse();
     } catch (_) {
       // Abaikan jika controller sudah dilepas.
     }
@@ -250,7 +272,8 @@ class _KosTopToastBannerState extends State<_KosTopToastBanner>
 
   @override
   void dispose() {
-    _controller.dispose();
+    _enterController.dispose();
+    _progressController.dispose();
     super.dispose();
   }
 
@@ -258,26 +281,30 @@ class _KosTopToastBannerState extends State<_KosTopToastBanner>
   Widget build(BuildContext context) {
     final (
       Color accentColor,
-      Color iconBg,
+      List<Color> badgeGradient,
+      Color tintSurface,
       Color borderColor,
       IconData icon,
     ) = switch (widget.type) {
       KosToastType.success => (
           AppColors.primary,
-          AppColors.statusOccupiedBg,
-          AppColors.primary.withValues(alpha: 0.25),
-          Icons.check_circle_rounded,
+          const [AppColors.primaryDark, AppColors.secondary],
+          const Color(0xFFF3FAF6),
+          const Color(0xFFCDE5D7),
+          Icons.check_rounded,
         ),
       KosToastType.error => (
           AppColors.danger,
-          AppColors.dangerLight,
-          AppColors.danger.withValues(alpha: 0.28),
-          Icons.error_rounded,
+          const [AppColors.danger, AppColors.dangerNotification],
+          const Color(0xFFFDF5F4),
+          const Color(0xFFF2C8C6),
+          Icons.priority_high_rounded,
         ),
       KosToastType.info => (
           AppColors.statusEmptyText,
-          AppColors.warningLight,
-          AppColors.emptyActionBorder,
+          const [Color(0xFFC77D1A), AppColors.warning],
+          const Color(0xFFFDFAF2),
+          const Color(0xFFECDBB8),
           Icons.notifications_active_rounded,
         ),
     };
@@ -286,121 +313,169 @@ class _KosTopToastBannerState extends State<_KosTopToastBanner>
       position: _slideAnimation,
       child: FadeTransition(
         opacity: _fadeAnimation,
-        child: Dismissible(
-          key: _dismissKey,
-          direction: DismissDirection.up,
-          onDismissed: (_) => widget.onSwipedDismiss(),
-          child: Material(
-            color: Colors.transparent,
-            child: Container(
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: borderColor, width: 1.2),
-                boxShadow: AppShadows.dialog,
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(15),
-                child: IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: ScaleTransition(
+          scale: _scaleAnimation,
+          child: Dismissible(
+            key: _dismissKey,
+            direction: DismissDirection.up,
+            onDismissed: (_) => widget.onSwipedDismiss(),
+            child: Material(
+              color: Colors.transparent,
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [
+                      tintSurface,
+                      AppColors.surface,
+                    ],
+                  ),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: borderColor, width: 1),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.primaryDeep.withValues(alpha: 0.14),
+                      blurRadius: 24,
+                      offset: const Offset(0, 10),
+                    ),
+                    BoxShadow(
+                      color: AppColors.primaryDeep.withValues(alpha: 0.06),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(19),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Container(
-                        width: 4.5,
-                        color: accentColor,
-                      ),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Container(
-                                width: 36,
-                                height: 36,
-                                decoration: BoxDecoration(
-                                  color: iconBg,
-                                  shape: BoxShape.circle,
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: badgeGradient,
                                 ),
-                                child: Icon(
-                                  icon,
-                                  color: accentColor,
-                                  size: 20,
-                                ),
+                                borderRadius: BorderRadius.circular(13),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: accentColor.withValues(alpha: 0.28),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 11),
-                              Expanded(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      widget.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppTextStyles.custom(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                        color: accentColor,
-                                      ),
+                              child: Icon(
+                                icon,
+                                color: AppColors.surface,
+                                size: 21,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    widget.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTextStyles.custom(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textHeading,
                                     ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      widget.message,
-                                      maxLines: 3,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppTextStyles.caption.copyWith(
-                                        fontSize: 12.5,
-                                        color: AppColors.textPrimary,
-                                        height: 1.35,
-                                      ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    widget.message,
+                                    maxLines: 3,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTextStyles.caption.copyWith(
+                                      fontSize: 12.5,
+                                      color: AppColors.textSecondary,
+                                      height: 1.38,
                                     ),
-                                    if (widget.actionLabel != null &&
-                                        widget.onAction != null) ...[
-                                      const SizedBox(height: 8),
-                                      Material(
-                                        color: iconBg,
-                                        borderRadius: BorderRadius.circular(8),
-                                        child: InkWell(
-                                          onTap: widget.onAction,
-                                          borderRadius:
-                                              BorderRadius.circular(8),
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10,
-                                              vertical: 5,
-                                            ),
-                                            child: Text(
-                                              widget.actionLabel!,
-                                              style: AppTextStyles.caption
-                                                  .copyWith(
-                                                color: accentColor,
-                                                fontWeight: FontWeight.w700,
-                                              ),
+                                  ),
+                                  if (widget.actionLabel != null &&
+                                      widget.onAction != null) ...[
+                                    const SizedBox(height: 8),
+                                    Material(
+                                      color: accentColor,
+                                      borderRadius: BorderRadius.circular(10),
+                                      child: InkWell(
+                                        onTap: widget.onAction,
+                                        borderRadius: BorderRadius.circular(10),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 6,
+                                          ),
+                                          child: Text(
+                                            widget.actionLabel!,
+                                            style: AppTextStyles.caption
+                                                .copyWith(
+                                              color: AppColors.surface,
+                                              fontWeight: FontWeight.w600,
                                             ),
                                           ),
                                         ),
                                       ),
-                                    ],
+                                    ),
                                   ],
-                                ),
+                                ],
                               ),
-                              const SizedBox(width: 4),
-                              InkWell(
+                            ),
+                            const SizedBox(width: 8),
+                            Material(
+                              color: AppColors.surfaceMuted,
+                              shape: const CircleBorder(),
+                              child: InkWell(
                                 onTap: widget.onDismiss,
-                                borderRadius: BorderRadius.circular(14),
-                                child: const Padding(
-                                  padding: EdgeInsets.all(6),
+                                customBorder: const CircleBorder(),
+                                child: const SizedBox(
+                                  width: 28,
+                                  height: 28,
                                   child: Icon(
                                     Icons.close_rounded,
-                                    size: 17,
+                                    size: 16,
                                     color: AppColors.textMuted,
                                   ),
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
+                      ),
+                      AnimatedBuilder(
+                        animation: _progressController,
+                        builder: (context, _) {
+                          return Align(
+                            alignment: Alignment.centerLeft,
+                            child: FractionallySizedBox(
+                              widthFactor: _progressController.value
+                                  .clamp(0.0, 1.0),
+                              child: Container(
+                                height: 3,
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: badgeGradient,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ],
                   ),
